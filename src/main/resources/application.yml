@@ -1,13 +1,16 @@
 spring:
   application:
-    name: Reconciliation-Engine
-  # Embedded H2 database, stored on disk under ./data — no external DB server needed.
+    name: agentic-recon
+
+  # Embedded H2, stored on disk under ./data - no database server needed.
+  # Delete ./data to start from an empty database.
   datasource:
-    url: jdbc:h2:file:./data/reconciliation;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
+    url: jdbc:h2:file:./data/agentic_recon;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
     username: sa
     password:
     driver-class-name: org.h2.Driver
 
+  # Browser SQL console at /h2-console (reachable from this machine only).
   h2:
     console:
       enabled: true
@@ -17,9 +20,7 @@ spring:
     hibernate:
       ddl-auto: validate
     show-sql: false
-    properties:
-      hibernate:
-        format_sql: true
+    open-in-view: false
 
   flyway:
     enabled: true
@@ -30,37 +31,11 @@ server:
   port: 8080
 
 reconciliation:
+  # |diff| <= rounding-threshold        -> ROUNDING, auto-resolvable
+  # rounding < |diff| <= critical       -> TOLERANCE_EXCEEDED, needs review
+  # |diff| > critical-break-threshold   -> CRITICAL, escalated
   rounding-threshold: 0.00500000
   critical-break-threshold: 0.10000000
   auto-resolve-enabled: true
-  settlement-window-close: "18:00:00"
+  # 0 = size the detection pool dynamically as availableProcessors() * 10
   thread-pool-size: 0
-
-resilience4j:
-  retry:
-    instances:
-      ledgerService:
-        max-attempts: 3
-        wait-duration: 1s
-        exponential-backoff-multiplier: 2
-        retry-exceptions:
-          - org.springframework.dao.TransientDataAccessException
-          - java.net.SocketTimeoutException
-      settlementSimulator:
-        max-attempts: 3
-        wait-duration: 1s
-        exponential-backoff-multiplier: 2
-
-  circuitbreaker:
-    instances:
-      ledgerService:
-        sliding-window-size: 10
-        failure-rate-threshold: 50
-        wait-duration-in-open-state: 30s
-        permitted-number-of-calls-in-half-open-state: 3
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, metrics
