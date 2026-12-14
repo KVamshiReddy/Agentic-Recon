@@ -1,19 +1,27 @@
 package com.agenticrecon.audit;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
 /**
- * Append-only trail. Rows are written, never updated or deleted - every break
- * state transition leaves one behind, which is what makes a resolution
- * defensible after the fact.
+ * Append-only trail. Rows are written, never updated or deleted: every state
+ * change leaves one behind, saying what happened, who did it and why. That is
+ * what makes a resolution defensible after the fact.
+ *
+ * {@code actor} is "system" for engine actions and the operator's name for
+ * manual ones; an automated agent would record itself here too.
  */
-@Data
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -34,15 +42,13 @@ public class AuditLog {
     @Column(name = "action", nullable = false)
     private String action;
 
+    @Column(name = "actor", nullable = false)
+    private String actor;
+
     @Column(name = "detail")
     private String detail;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
-
-    @PrePersist
-    public void prePersist() {
-        this.createdAt = LocalDateTime.now();
-    }
 
 }

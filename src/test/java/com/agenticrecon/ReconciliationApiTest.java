@@ -1,0 +1,264 @@
+package com.agenticrecon;
+
+import com.agenticrecon.reconciliation.ReconciliationRun;
+import com.agenticrecon.reconciliation.ReconciliationRunRepository;
+import com.agenticrecon.reconciliation.ReconciliationRunService;
+import com.agenticrecon.reconciliation.RunStatus;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:api-test" + ApiTestSupport.H2_OPTIONS)
+class ReconciliationApiTest extends ApiTestSupport {
+
+    @Autowired
+    private ReconciliationRunRepository runRepository;
+
+    @Autowired
+    private ReconciliationRunService runService;
+
+    @Test
+    void endToEndProducesEveryBreakCategory() throws Exception {
+        String date = "2026-11-02";
+        trade(date, "AAPL", "1.23456789");
+        trade(date, "AAPL", "2.00000000");
+        trade(date, "AMZN", "0.50000000");
+        trade(date, "MSFT", "0.12345678");
+        trade(date, "NVDA", "0.33333333");
+        trade(date, "TSLA", "4.00000001");
+
+        // Symbols in order: AAPL left out, AMZN +0.05, MSFT +1.00, NVDA and TSLA only rounded, ADBE added.
+        mvc.perform(post("/api/settlements/generate?tradeDate=" + date
+                        + "&missing=1&tolerance=1&critical=1&phantom=1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.settlementDate").value("2026-11-03"))
+                .andExpect(jsonPath("$.recordsWritten").value(5))
+                .andExpect(jsonPath("$.injectedFaults", hasSize(4)));
+
+        String runId = JsonPath.read(json(mvc.perform(post("/api/runs?tradeDate=" + date))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.settlementDate").value("2026-11-03"))
+                .andExpect(jsonPath("$.symbolsCompared").value(6))
+                .andExpect(jsonPath("$.breaksDetected").value(6))
+                .andExpect(jsonPath("$.roundingBreaks").value(2))
+                .andExpect(jsonPath("$.toleranceBreaks").value(1))
+                .andExpect(jsonPath("$.criticalBreaks").value(1))
+                .andExpect(jsonPath("$.missingBreaks").value(2))
+                .andExpect(jsonPath("$.autoResolved").value(2))), "$.runId");
+
+        mvc.perform(get("/api/breaks?open=true&runId=" + runId + "&sort=symbol"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(4))
+                .andExpect(jsonPath("$.content[*].symbol").value(contains("AAPL", "ADBE", "AMZN", "MSFT")))
+                .andExpect(jsonPath("$.content[*].category").value(
+                        contains("MISSING_SETTLEMENT", "MISSING_INTERNAL", "TOLERANCE_EXCEEDED", "CRITICAL")))
+                // Quantities are exact decimal strings; an absent side is null.
+                .andExpect(jsonPath("$.content[0].internalPosition").value("3.23456789"))
+                .andExpect(jsonPath("$.content[0].settlementPosition").doesNotExist())
+                .andExpect(jsonPath("$.content[2].difference").value("-0.05000000"))
+                .andExpect(jsonPath("$.content[2].status").value("UNDER_REVIEW"))
+                .andExpect(jsonPath("$.content[3].status").value("ESCALATED"));
+
+        mvc.perform(get("/api/breaks?category=ROUNDING&runId=" + runId))
+                .andExpect(jsonPath("$.content[*].status").value(contains("AUTO_RESOLVED", "AUTO_RESOLVED")));
+
+        mvc.perform(get("/api/positions?tradeDate=" + date))
+                .andExpect(jsonPath("$", hasSize(6)))
+                .andExpect(jsonPath("$[?(@.symbol=='NVDA')].difference").value(contains("0.00333333")));
+    }
+
+    @Test
+    void rerunSupersedesOpenBreaksInsteadOfDuplicatingThem() throws Exception {
+        String date = "2026-11-03";
+        trade(date, "AAPL", "1.00000000");
+        generateSettlement(date, "critical=1");
+
+        String firstRun = runReconciliation(date);
+        String firstBreak = JsonPath.read(json(mvc.perform(get("/api/breaks?runId=" + firstRun))),
+                "$.content[0].breakId");
+
+        String secondRun = runReconciliation(date);
+        mvc.perform(get("/api/runs/" + secondRun)).andExpect(jsonPath("$.superseded").value(1));
+
+        mvc.perform(get("/api/breaks?open=true&tradeDate=" + date))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].runId").value(secondRun));
+
+        mvc.perform(get("/api/breaks/" + firstBreak))
+                .andExpect(jsonPath("$.status").value("SUPERSEDED"))
+                .andExpect(jsonPath("$.resolutionNote").value("Superseded by run " + secondRun));
+
+        mvc.perform(get("/api/breaks/" + firstBreak + "/audit"))
+                .andExpect(jsonPath("$[*].action").value(contains("DETECTED", "SUPERSEDED")));
+    }
+
+    @Test
+    void operatorActionsFollowTheStateMachineAndAreAudited() throws Exception {
+        String date = "2026-11-04";
+        trade(date, "AAPL", "1.00000000");
+        generateSettlement(date, "critical=1");
+        String runId = runReconciliation(date);
+        String breakId = JsonPath.read(json(mvc.perform(get("/api/breaks?runId=" + runId))), "$.content[0].breakId");
+
+        mvc.perform(post("/api/breaks/" + breakId + "/review").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actor\":\"alice\",\"note\":\"Checking the fills\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UNDER_REVIEW"));
+
+        mvc.perform(post("/api/breaks/" + breakId + "/close").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actor\":\"alice\",\"note\":\"Late fill booked to next day\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.resolvedAt").exists());
+
+        mvc.perform(post("/api/breaks/" + breakId + "/review").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actor\":\"bob\",\"note\":\"Reopen\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(containsString("is CLOSED and cannot be moved to UNDER_REVIEW")));
+
+        mvc.perform(get("/api/breaks/" + breakId + "/audit"))
+                .andExpect(jsonPath("$[*].action").value(contains("DETECTED", "UNDER_REVIEW", "CLOSED")))
+                .andExpect(jsonPath("$[*].actor").value(contains("system", "alice", "alice")));
+    }
+
+    @Test
+    void actionsRequireActorAndNote() throws Exception {
+        String date = "2026-11-05";
+        trade(date, "AAPL", "1.00000000");
+        generateSettlement(date, "critical=1");
+        String runId = runReconciliation(date);
+        String breakId = JsonPath.read(json(mvc.perform(get("/api/breaks?runId=" + runId))), "$.content[0].breakId");
+
+        mvc.perform(post("/api/breaks/" + breakId + "/close").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actor\":\"alice\",\"note\":\"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors", hasItem(containsString("note"))));
+
+        mvc.perform(post("/api/breaks/BRK-nope/close").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actor\":\"alice\",\"note\":\"x\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void duplicateFillIsRecordedOnce() throws Exception {
+        String date = "2026-11-06";
+        postTrade(date, "fill_dup", "AAPL", "1.5").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.result").value("RECORDED"));
+        postTrade(date, "fill_dup", "AAPL", "1.5").andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value("DUPLICATE"));
+
+        mvc.perform(get("/api/trades?tradeDate=" + date))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].shares").value("1.50000000"));
+    }
+
+    @Test
+    void settlementIsLoadedOnceUnlessReplaced() throws Exception {
+        String date = "2026-11-09";
+        trade(date, "AAPL", "1.23456789");
+        generateSettlement(date, "");
+
+        mvc.perform(post("/api/settlements/generate?tradeDate=" + date))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(containsString("replace=true")));
+
+        MockMultipartFile file = new MockMultipartFile("file", "dtcc.csv", "text/csv",
+                "symbol,settled_shares\nAAPL,1.23\nMSFT,2.00\n".getBytes());
+        mvc.perform(multipart("/api/settlements/upload").file(file)
+                        .param("tradeDate", date).param("replace", "true").param("actor", "ops"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value("FILE"))
+                .andExpect(jsonPath("$.replaced").value(1))
+                .andExpect(jsonPath("$.recordsWritten").value(2));
+
+        mvc.perform(get("/api/settlements?tradeDate=" + date))
+                .andExpect(jsonPath("$[*].symbol").value(contains("AAPL", "MSFT")))
+                .andExpect(jsonPath("$[1].settledShares").value("2.00"));
+    }
+
+    @Test
+    void invalidSettlementFileIsRejectedWithLineNumbers() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "bad.csv", "text/csv",
+                "symbol,settled_shares\nAAPL,1.234\n".getBytes());
+        mvc.perform(multipart("/api/settlements/upload").file(file)
+                        .param("tradeDate", "2026-11-10").param("actor", "ops"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0]").value("line 2: 1.234 has more than 2 decimal places"));
+    }
+
+    @Test
+    void badInputIsRejectedWithClearErrors() throws Exception {
+        mvc.perform(post("/api/trades/simulate?count=0&tradeDate=2026-11-11"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0]").value(containsString("count")));
+
+        mvc.perform(post("/api/trades/simulate?tradeDate=2026-11-14"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("2026-11-14 is not a business day (weekend or configured holiday)"));
+
+        mvc.perform(get("/api/breaks?status=NOPE")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/breaks?sort=nope")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/runs/RUN-nope")).andExpect(status().isNotFound());
+
+        postTrade("2026-11-11", "fill_bad", "aapl", "-1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors", hasSize(3)));
+    }
+
+    @Test
+    void runWithoutSettlementIsRefused() throws Exception {
+        trade("2026-11-12", "AAPL", "1.00000000");
+        mvc.perform(post("/api/runs?tradeDate=2026-11-12"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(containsString("No settlement loaded")));
+    }
+
+    @Test
+    void simulatorFillsCanBeReconciled() throws Exception {
+        String date = "2026-11-13";
+        mvc.perform(post("/api/trades/simulate?count=200&tradeDate=" + date))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recorded").value(200));
+        generateSettlement(date, "");
+        mvc.perform(post("/api/runs?tradeDate=" + date))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.criticalBreaks").value(0))
+                .andExpect(jsonPath("$.toleranceBreaks").value(0))
+                .andExpect(jsonPath("$.missingBreaks").value(0));
+    }
+
+    @Test
+    void runsLeftRunningByARestartAreMarkedFailed() {
+        runRepository.save(ReconciliationRun.builder()
+                .runId("RUN-interrupted")
+                .tradeDate(LocalDate.of(2026, 11, 16))
+                .settlementDate(LocalDate.of(2026, 11, 17))
+                .status(RunStatus.RUNNING)
+                .startedAt(LocalDateTime.now())
+                .build());
+
+        runService.failInterruptedRuns();
+
+        ReconciliationRun run = runRepository.findByRunId("RUN-interrupted").orElseThrow();
+        assertThat(run.getStatus()).isEqualTo(RunStatus.FAILED);
+        assertThat(run.getFailureReason()).startsWith("Interrupted");
+    }
+
+}

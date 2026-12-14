@@ -1,54 +1,67 @@
 package com.agenticrecon.ledger;
 
+import com.agenticrecon.common.Decimals;
+import com.agenticrecon.common.TradingCalendar;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Writes inbound fills into the internal ledger.
+ * Writes inbound fills into the internal ledger. This is the only path into
+ * trade_records.
  *
- * This is the only path into trade_records, which is what makes the
- * idempotency check meaningful: replaying the same fill — from a retried
- * HTTP call today, or a redelivered message once a broker sits in front of
- * this — must not double-count the position.
+ * Replaying a fill, whether from a retried HTTP call or a redelivered message,
+ * must never double-count a position. The existence check handles the common
+ * case cheaply; the unique constraint on (fill_id, trade_date) is the real
+ * guarantee and catches two concurrent deliveries of the same fill.
+ *
+ * Deliberately not @Transactional: each save runs in its own transaction, so a
+ * constraint violation can be caught here and reported as a duplicate instead of
+ * poisoning an enclosing transaction.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class LedgerService {
 
+    public enum RecordResult { RECORDED, DUPLICATE }
+
     private final TradeRecordRepository tradeRecordRepository;
+    private final TradingCalendar calendar;
 
-    @Transactional
-    public boolean processTradeEvent(TradeEvent event) {
+    public RecordResult record(TradeEvent event) {
+        calendar.requireBusinessDay(event.tradeDate());
 
-        boolean alreadyExists = tradeRecordRepository
-                .existsByFillIdAndTradeDate(event.getFillId(), event.getTradeDate());
-
-        if (alreadyExists) {
-            log.warn("Duplicate fill — skipping: fillId={} date={}",
-                    event.getFillId(), event.getTradeDate());
-            return false;
+        if (tradeRecordRepository.existsByFillIdAndTradeDate(event.fillId(), event.tradeDate())) {
+            log.warn("Duplicate fill skipped: fillId={} tradeDate={}", event.fillId(), event.tradeDate());
+            return RecordResult.DUPLICATE;
         }
 
         TradeRecord record = TradeRecord.builder()
-                .fillId(event.getFillId())
-                .userId(event.getUserId())
-                .symbol(event.getSymbol())
-                .shares(event.getShares())
-                .price(event.getPrice())
-                .notional(event.getNotional())
-                .tradeDate(event.getTradeDate())
+                .fillId(event.fillId())
+                .userId(event.userId())
+                .symbol(event.symbol())
+                .shares(Decimals.toLedgerScale(event.shares()))
+                .price(Decimals.toLedgerScale(event.price()))
+                .notional(Decimals.toLedgerScale(event.notional()))
+                .tradeDate(event.tradeDate())
+                .createdAt(calendar.now())
                 .build();
 
-        tradeRecordRepository.save(record);
+        try {
+            tradeRecordRepository.saveAndFlush(record);
+        } catch (DataIntegrityViolationException e) {
+            if (tradeRecordRepository.existsByFillIdAndTradeDate(event.fillId(), event.tradeDate())) {
+                log.warn("Duplicate fill skipped (concurrent delivery): fillId={}", event.fillId());
+                return RecordResult.DUPLICATE;
+            }
+            throw e;
+        }
 
-        log.info("Fill written to ledger: fillId={} symbol={} shares={} userId={}",
-                record.getFillId(), record.getSymbol(),
-                record.getShares(), record.getUserId());
-
-        return true;
+        log.debug("Fill recorded: fillId={} symbol={} shares={}",
+                record.getFillId(), record.getSymbol(), record.getShares());
+        return RecordResult.RECORDED;
     }
 
 }

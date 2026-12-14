@@ -1,39 +1,67 @@
 package com.agenticrecon.settlement;
 
+import com.agenticrecon.common.TradingCalendar;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
-@RequestMapping("/api/settlement")
+@RequestMapping("/api/settlements")
 @RequiredArgsConstructor
-@Slf4j
 public class SettlementController {
 
-    private final SettlementSimulator settlementSimulator;
+    private final SettlementService settlementService;
+    private final TradingCalendar calendar;
 
+    /**
+     * Simulate the clearing house for a trade date. The fault parameters inject
+     * deliberate discrepancies so every break category can be demonstrated.
+     */
     @PostMapping("/generate")
-    public ResponseEntity<SettlementResult> generateSettlement(
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        LocalDate settlementDate = date != null ? date : LocalDate.now();
-        log.info("Settlement generation requested for {}", settlementDate);
-        return ResponseEntity.ok(settlementSimulator.generateSettlementRecords(settlementDate));
+    public SettlementResult generate(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate,
+            @RequestParam(defaultValue = "false") boolean replace,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(100) int missing,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(100) int phantom,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(100) int tolerance,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(100) int critical) {
+
+        return settlementService.generate(calendar.resolveTradeDate(tradeDate), replace,
+                new FaultPlan(missing, phantom, tolerance, critical));
     }
 
-    @GetMapping("/{symbol}")
-    public ResponseEntity<SettlementRecord> getSettlementRecord(
-            @PathVariable String symbol,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        LocalDate settlementDate = date != null ? date : LocalDate.now();
-        return settlementSimulator.getSettlementRecord(symbol, settlementDate)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    /** Load a settlement file (CSV: {@code symbol,settled_shares}) for a trade date. */
+    @PostMapping(path = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public SettlementResult upload(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate,
+            @RequestParam(defaultValue = "false") boolean replace,
+            @RequestParam @NotBlank @Size(max = 100) String actor) {
+
+        return settlementService.upload(calendar.resolveTradeDate(tradeDate), replace, file, actor);
+    }
+
+    @GetMapping
+    public List<SettlementRecordResponse> list(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate) {
+
+        return settlementService.forTradeDate(calendar.resolveTradeDate(tradeDate)).stream()
+                .map(SettlementRecordResponse::from)
+                .toList();
     }
 
 }

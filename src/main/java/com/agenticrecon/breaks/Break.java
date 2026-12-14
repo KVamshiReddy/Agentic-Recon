@@ -1,26 +1,40 @@
 package com.agenticrecon.breaks;
 
-import com.agenticrecon.constants.Constants;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * One detected discrepancy between the ledger and the settlement record.
+ * One discrepancy between the ledger and settlement, found by one run.
  *
- * Both sides of the comparison are stored alongside the difference rather than
- * recomputed later: the positions as they stood at detection time are the
- * evidence, and a re-run must not be able to quietly change them.
+ * Both sides are stored as they stood at detection time: they are the evidence,
+ * and a later run must not be able to quietly change them. A side is null when
+ * it is absent (MISSING_SETTLEMENT has no settlement position; MISSING_INTERNAL
+ * has no ledger position).
+ *
+ * Status only changes through {@link #moveTo}, which enforces the
+ * {@link BreakStatus} state machine. {@code version} gives optimistic locking,
+ * so two operators acting on the same break cannot silently overwrite each other.
  */
-@Data
+@Getter
 @Builder
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
-@NoArgsConstructor
 @Entity
 @Table(name = "breaks")
 public class Break {
@@ -29,19 +43,26 @@ public class Break {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     @Column(name = "break_id", nullable = false, unique = true)
     private String breakId;
 
     @Column(name = "run_id", nullable = false)
     private String runId;
 
+    @Column(name = "trade_date", nullable = false)
+    private LocalDate tradeDate;
+
     @Column(name = "symbol", nullable = false)
     private String symbol;
 
-    @Column(name = "internal_position", nullable = false, precision = 18, scale = 8)
+    @Column(name = "internal_position", precision = 18, scale = 8)
     private BigDecimal internalPosition;
 
-    @Column(name = "settlement_position", nullable = false, precision = 18, scale = 2)
+    @Column(name = "settlement_position", precision = 18, scale = 2)
     private BigDecimal settlementPosition;
 
     @Column(name = "difference", nullable = false, precision = 18, scale = 8)
@@ -49,11 +70,11 @@ public class Break {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "category", nullable = false)
-    private Constants.BreakCategory category;
+    private BreakCategory category;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private Constants.BreakStatus status;
+    private BreakStatus status;
 
     @Column(name = "detected_at", nullable = false)
     private LocalDateTime detectedAt;
@@ -64,10 +85,18 @@ public class Break {
     @Column(name = "resolution_note")
     private String resolutionNote;
 
-    @PrePersist
-    public void prePersist() {
-        if (this.detectedAt == null) {
-            this.detectedAt = LocalDateTime.now();
+    /**
+     * Applies a status change. Callers check {@link BreakStatus#canTransitionTo}
+     * first and report a refusal to the user; this is the last line of defence.
+     */
+    void moveTo(BreakStatus target, String note, LocalDateTime at) {
+        if (!status.canTransitionTo(target)) {
+            throw new IllegalStateException("Illegal break transition " + status + " -> " + target);
+        }
+        this.status = target;
+        this.resolutionNote = note;
+        if (!target.isOpen()) {
+            this.resolvedAt = at;
         }
     }
 

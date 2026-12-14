@@ -1,9 +1,14 @@
 package com.agenticrecon.ledger;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
@@ -11,15 +16,16 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * The internal ledger row — full 8-decimal precision.
+ * The internal ledger row, at full 8-decimal precision.
  *
  * Every quantity is BigDecimal. Binary floating point cannot represent 0.1
- * exactly, so double is never used for shares, prices, or notionals.
+ * exactly, so double is never used for shares, prices or notionals. Ledger rows
+ * are immutable once written, so there are no setters.
  */
-@Data
+@Getter
 @Builder
-@AllArgsConstructor
 @NoArgsConstructor
+@AllArgsConstructor
 @Entity
 @Table(name = "trade_records")
 public class TradeRecord {
@@ -51,10 +57,5 @@ public class TradeRecord {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
-
-    @PrePersist
-    public void prePersist() {
-        this.createdAt = LocalDateTime.now();
-    }
 
 }

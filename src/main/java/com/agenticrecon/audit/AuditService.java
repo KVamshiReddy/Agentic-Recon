@@ -1,0 +1,44 @@
+package com.agenticrecon.audit;
+
+import com.agenticrecon.common.TradingCalendar;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * The only writer of audit_log. Joins the caller's transaction, so an audit row
+ * is committed exactly when the change it describes is, and never on its own.
+ */
+@Service
+@RequiredArgsConstructor
+public class AuditService {
+
+    /** Actor name for actions the engine takes by itself. */
+    public static final String SYSTEM_ACTOR = "system";
+
+    public static final String ENTITY_BREAK = "BREAK";
+    public static final String ENTITY_SETTLEMENT = "SETTLEMENT";
+
+    private final AuditLogRepository auditLogRepository;
+    private final TradingCalendar calendar;
+
+    @Transactional
+    public void record(String entityType, String entityId, String action,
+                       String actor, String detail) {
+        auditLogRepository.save(AuditLog.builder()
+                .entityType(entityType)
+                .entityId(entityId)
+                .action(action)
+                .actor(actor)
+                .detail(detail)
+                .createdAt(calendar.now())
+                .build());
+    }
+
+    public List<AuditLog> trail(String entityType, String entityId) {
+        return auditLogRepository.findByEntityTypeAndEntityIdOrderByIdAsc(entityType, entityId);
+    }
+
+}

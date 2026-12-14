@@ -1,21 +1,19 @@
 package com.agenticrecon.reconciliation;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
-@Repository
 public interface ReconciliationRunRepository extends JpaRepository<ReconciliationRun, Long> {
 
     Optional<ReconciliationRun> findByRunId(String runId);
 
-    List<ReconciliationRun> findByRunDate(LocalDate runDate);
+    Page<ReconciliationRun> findByTradeDate(LocalDate tradeDate, Pageable pageable);
 
-    List<ReconciliationRun> findByStatus(String status);
-
-    boolean existsByRunDateAndStatus(LocalDate runDate, String status);
+    List<ReconciliationRun> findByStatus(RunStatus status);
 
 }

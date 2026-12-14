@@ -1,136 +1,188 @@
 # Agentic Recon
 
-Core reconciliation logic that runs fully locally on an embedded H2 database, ported from [Reconciliation-Engine](https://github.com/KVamshiReddy/Reconciliation-Engine) as the base layer for an agentic resolution stack.
+A reconciliation engine for fractional-share trading. It compares an 8-decimal internal ledger against a 2-decimal T+1 settlement file, sorts every discrepancy by severity, resolves the provably harmless ones, and leaves an audit trail for the rest. It is the base layer for an agentic resolution stack.
 
-**Stack:** Java 21 · Spring Boot 3.5 · H2 (embedded) · Flyway · Spring Data JPA · springdoc-openapi
+**Stack:** Java 21 · Spring Boot 3.5 · Spring Data JPA · Flyway · H2 (embedded) · Bean Validation · springdoc-openapi · JUnit 5
 
----
-
-## The problem being modelled
-
-The internal ledger records fractional positions at **8 decimal places** — a `$50` buy of AAPL at `189.45` is `0.26391660` shares. The clearing house settles that position at **2 decimal places**: `0.26`. The `0.00391660` delta is a reconciliation break.
-
-At scale those deltas have to be detected, categorized by severity, auto-resolved where they are provably rounding artifacts, escalated where they are not, and audited either way. That is what this service does.
-
-Every quantity is `BigDecimal`. `double` cannot represent `0.1` exactly and is never used for shares, prices, or notionals.
+Runs with **only Java 21 installed**: no Docker, no database server, no external services.
 
 ---
 
-## Flow
+## The problem
 
-```
-POST /api/trades/simulate/batch?count=N
-        │
-        ▼
-TradeSimulator ──► derives shares = notional / price at 8dp
-        │
-        ▼
-LedgerService ──► idempotency check on (fillId, tradeDate)
-        │
-        ▼
-trade_records          NUMERIC(18,8), indexed on (symbol, trade_date)
-        │
-        ▼
-POST /api/settlement/generate
-SettlementSimulator ──► sum per symbol, round 2dp HALF_UP
-        │
-        ▼
-settlement_records     NUMERIC(18,2)
-        │
-        ▼
-POST /api/reconciliation/run
-BreakDetectionService ──► one task per symbol, parallel
-        │
-        ├── |diff| == 0                      → no break
-        ├── |diff| ≤ 0.005                   → ROUNDING            → DETECTED
-        ├── 0.005 < |diff| ≤ 0.10            → TOLERANCE_EXCEEDED  → UNDER_REVIEW
-        ├── |diff| > 0.10                    → CRITICAL            → ESCALATED
-        ├── ledger only                      → MISSING_SETTLEMENT  → ESCALATED
-        └── settlement only                  → MISSING_INTERNAL    → ESCALATED
-        │
-        ▼
-BreakService ──► auto-resolves ROUNDING only, writes audit_log
-        │
-        ▼
-reconciliation_runs    RUNNING → COMPLETED | FAILED
-```
+The ledger records fractional positions at **8 decimal places**. A `$50` buy of AAPL at `189.45` is `0.26392188` shares. The clearing house settles at **2 decimal places**: `0.26`. The `0.00392188` delta is a reconciliation break.
 
----
-
-## Key design decisions
-
-| Decision | Why |
-|---|---|
-| `BigDecimal` everywhere | Exact decimal arithmetic. The entire problem is a precision difference; floating point would manufacture breaks of its own. |
-| Embedded H2 in PostgreSQL mode | Runs with nothing but Java installed. The schema stays PostgreSQL-flavoured, so moving to a real Postgres later is a config change plus re-adding `trade_date` partitioning. |
-| `(symbol, trade_date)` index on `trade_records` | Reconciliation is always scoped to one day, so the per-symbol sum reads a narrow index range. |
-| Parallel detection, one task per symbol | Comparisons are independent and I/O-bound. Each future has its own `exceptionally()` handler, so one bad symbol yields no break instead of failing the run. |
-| Pool sized `cores × 10` | Threads are blocked on database round trips, not burning CPU. Override with `reconciliation.thread-pool-size`. |
-| Threshold re-checked at resolution | Detection and resolution are separately invocable, so resolution does not trust that detection ran under the same config. |
-| Separate `TradeEvent` and `TradeRecord` | The ingestion edge never hands the persistence layer a half-built entity. Matters more once a real feed replaces the simulator. |
-| Run transitions each in their own transaction | A run that dies mid-flight is still recorded as `FAILED`. One transaction around the whole cycle would roll that record back too. |
-| Flyway, `ddl-auto: validate` | Schema is versioned and the app refuses to start if the entities have drifted from it. |
+Across many fills those deltas have to be detected, classified, auto-resolved when they are provably rounding artifacts, escalated when they are not, and audited either way. Every quantity is `BigDecimal`; `double` is never used for shares, prices or notionals.
 
 ---
 
 ## Running it
 
-Needs only **Java 21**: no Docker and no database server. The database is an embedded H2 file under `./data/`, created on first start.
-
 ```bash
-./mvnw spring-boot:run        # Windows: mvnw.cmd spring-boot:run
+./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
+./mvnw test                     # 42 unit and API tests, in-memory database
 ```
 
-Flyway applies `V1__create_schema.sql` on startup (tables and indexes). Delete `./data/` to start from an empty database.
+| | |
+|---|---|
+| Swagger UI | http://localhost:8080/swagger-ui.html |
+| H2 console | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/agentic_recon`, user `sa`, empty password) |
 
-- **Swagger UI:** http://localhost:8080/swagger-ui.html: browse and call every endpoint.
-- **H2 console:** http://localhost:8080/h2-console: JDBC URL `jdbc:h2:file:./data/agentic_recon`, user `sa`, empty password.
+The database lives in `./data/`. Delete that folder to start from empty. The server listens on `127.0.0.1` only, because the API has no authentication.
 
-Then walk the flow:
+### Walk the flow
 
 ```bash
-curl -X POST "http://localhost:8080/api/trades/simulate/batch?count=50"
-curl -X POST "http://localhost:8080/api/settlement/generate"
-curl -X POST "http://localhost:8080/api/reconciliation/run"
-curl "http://localhost:8080/api/reconciliation/breaks/open"
+D=2026-12-10   # any business day
+
+# 1. Trades: 200 random fills, recorded in the ledger at 8dp
+curl -X POST "localhost:8080/api/trades/simulate?count=200&tradeDate=$D"
+
+# 2. Settlement: the clearing house view at 2dp, settling T+1.
+#    The fault parameters inject discrepancies so every break category appears.
+curl -X POST "localhost:8080/api/settlements/generate?tradeDate=$D&missing=1&phantom=1&tolerance=1&critical=1"
+
+# 3. Reconcile
+curl -X POST "localhost:8080/api/runs?tradeDate=$D"
+
+# 4. Work the open breaks
+curl "localhost:8080/api/breaks?open=true&tradeDate=$D"
+curl -X POST "localhost:8080/api/breaks/{breakId}/close" \
+     -H "Content-Type: application/json" -d '{"actor":"alice","note":"Late fill, booked next day"}'
+curl "localhost:8080/api/breaks/{breakId}/audit"
 ```
+
+`tradeDate` is optional everywhere. It defaults to today in the market time zone, or the last business day on weekends and holidays. An explicit date must be a business day.
+
+---
+
+## How it works
+
+```
+POST /api/trades  ·  POST /api/trades/simulate
+        │
+        ▼
+LedgerService ──► skips duplicates on (fillId, tradeDate), backed by a unique constraint
+        │
+        ▼
+trade_records                NUMERIC(18,8)
+        │
+POST /api/settlements/generate  ·  POST /api/settlements/upload (CSV)
+        │
+        ▼
+settlement_records           NUMERIC(18,2), keyed by trade date, settlement date = T+1
+        │
+POST /api/runs
+        │
+        ▼
+ReconciliationService ──► one run per trade date at a time
+        │   run row: RUNNING ──► COMPLETED | FAILED      (its own transactions)
+        ▼
+ReconciliationWorker  ──► ONE transaction: all or nothing
+        │   1. read every ledger and settlement position for the date (2 queries)
+        │   2. BreakClassifier, per symbol:
+        │        |diff| == 0                 → no break
+        │        |diff| ≤ 0.005              → ROUNDING            DETECTED
+        │        0.005 < |diff| ≤ 0.10       → TOLERANCE_EXCEEDED  UNDER_REVIEW
+        │        |diff| > 0.10               → CRITICAL            ESCALATED
+        │        ledger only                 → MISSING_SETTLEMENT  ESCALATED
+        │        settlement only             → MISSING_INTERNAL    ESCALATED
+        │   3. supersede breaks an earlier run left open for this date
+        │   4. save the new breaks
+        │   5. auto-resolve ROUNDING breaks
+        ▼
+audit_log ──► one row per state change: what, who, why
+```
+
+### Break lifecycle
+
+```
+DETECTED ──► AUTO_RESOLVED                         (engine, ROUNDING only)
+   │
+   ├──► UNDER_REVIEW ◄──► ESCALATED
+   │          │               │
+   └──────────┴───────────────┴──► CLOSED          (operator: actor + note required)
+
+any open status ──► SUPERSEDED                     (a newer run for the same date)
+```
+
+`AUTO_RESOLVED`, `CLOSED` and `SUPERSEDED` are terminal. An illegal move returns `409 Conflict`.
+
+---
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| `BigDecimal` everywhere; API decimals are **strings** | The whole problem is a precision difference. JSON numbers are parsed as binary floats by most clients and would invent breaks of their own. |
+| One transaction for the reconciliation pass | A run saves all its breaks or none. A symbol that cannot be checked must never look like one that matched, so any error fails the run. |
+| Run state changes in separate transactions | A run that dies part-way is still recorded as `FAILED`, with the reason. Runs found `RUNNING` at startup were interrupted and are marked `FAILED`. |
+| Re-runs supersede instead of duplicating | The open queue shows each discrepancy once. Closed and auto-resolved breaks are history and are never touched. |
+| A state machine for break status, with actor and note on every change | The audit trail stays meaningful: no reopening finished breaks, no anonymous or unexplained closes. |
+| Optimistic locking on breaks | Two operators acting on the same break cannot overwrite each other silently; the second gets `409`. |
+| Duplicate-fill check plus unique constraint | The check is cheap; the constraint is the real guarantee and also catches two deliveries of the same fill arriving at once. |
+| Two aggregate queries instead of one query per symbol | One consistent snapshot of both sides, and no thread pool fighting over database connections. |
+| T+1 from a business-day calendar | Fridays settle Monday; configured holidays are skipped. Settlement is keyed by trade date, so a weekend never collides. |
+| Settlement loaded once per date unless `replace=true` | A settlement file is the complete picture for its date. Replacing swaps the whole set in one transaction. |
+| Fault injection in the settlement simulator | Every break category can be demonstrated and tested on demand, deterministically. |
+| Response objects, not database entities | The API shape can't change by accident when the schema does. |
+| One `Clock`, in the market time zone | "Today" never depends on the server's time zone, and tests can pin time. |
+| RFC 7807 problem responses | Every error has the same shape, with field-level `errors` where relevant. Unexpected errors never leak internals. |
+| Flyway, `ddl-auto: validate` | The schema is versioned, and the app refuses to start if the entities drift from it. |
 
 ---
 
 ## API
 
+All list endpoints are paged: `?page=0&size=50&sort=field,desc` (max size 200). Responses look like `{"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}`.
+
 **Trades**
 ```
-POST /api/trades/simulate?date=YYYY-MM-DD
-POST /api/trades/simulate/batch?count=N&date=YYYY-MM-DD
+POST /api/trades                                  body: fillId, userId, symbol, shares, price, notional, tradeDate
+                                                  201 RECORDED · 200 DUPLICATE
+POST /api/trades/simulate?count=1..10000&tradeDate=
+GET  /api/trades?tradeDate=&symbol=
 ```
 
 **Settlement**
 ```
-POST /api/settlement/generate?date=YYYY-MM-DD
-GET  /api/settlement/{symbol}?date=YYYY-MM-DD
+POST /api/settlements/generate?tradeDate=&replace=&missing=&phantom=&tolerance=&critical=
+POST /api/settlements/upload?tradeDate=&replace=&actor=     multipart "file": CSV symbol,settled_shares
+GET  /api/settlements?tradeDate=
 ```
 
-**Reconciliation**
+**Positions** (ledger vs settlement side by side, no run created)
 ```
-POST  /api/reconciliation/run?date=YYYY-MM-DD
-GET   /api/reconciliation/runs?date=YYYY-MM-DD
-GET   /api/reconciliation/runs/{runId}
-POST  /api/reconciliation/runs/{runId}/auto-resolve
+GET  /api/positions?tradeDate=
+```
+
+**Runs**
+```
+POST /api/runs?tradeDate=                         201, the completed run's summary
+GET  /api/runs?tradeDate=
+GET  /api/runs/{runId}
+POST /api/runs/{runId}/auto-resolve
 ```
 
 **Breaks**
 ```
-GET   /api/reconciliation/breaks
-GET   /api/reconciliation/breaks/open
-GET   /api/reconciliation/breaks/run/{runId}
-GET   /api/reconciliation/breaks/status/{status}
-GET   /api/reconciliation/breaks/category/{category}
-GET   /api/reconciliation/breaks/symbol/{symbol}
-GET   /api/reconciliation/breaks/{breakId}/audit
-PATCH /api/reconciliation/breaks/{breakId}/review?note=...
-PATCH /api/reconciliation/breaks/{breakId}/close?note=...
+GET  /api/breaks?status=&open=&category=&symbol=&runId=&tradeDate=
+GET  /api/breaks/{breakId}
+GET  /api/breaks/{breakId}/audit
+POST /api/breaks/{breakId}/review                 body: {"actor": "...", "note": "..."}
+POST /api/breaks/{breakId}/escalate
+POST /api/breaks/{breakId}/close
 ```
+
+### Settlement file format
+
+```csv
+symbol,settled_shares
+AAPL,12.34
+MSFT,0.50
+```
+
+The header is required. Quantities must be non-negative with at most 2 decimal places, and each symbol may appear only once. Every bad line is reported at once, with its line number.
 
 ---
 
@@ -138,26 +190,28 @@ PATCH /api/reconciliation/breaks/{breakId}/close?note=...
 
 ```yaml
 reconciliation:
-  rounding-threshold: 0.00500000       # |diff| ≤ this  → ROUNDING, auto-resolvable
-  critical-break-threshold: 0.10000000 # |diff| > this  → CRITICAL, escalated
-  auto-resolve-enabled: true           # off → rounding breaks stay DETECTED for review
-  thread-pool-size: 0                  # 0 → availableProcessors() × 10
+  rounding-threshold: 0.00500000        # |diff| ≤ this → ROUNDING, auto-resolvable
+  critical-break-threshold: 0.10000000  # |diff| > this → CRITICAL (must be above rounding-threshold)
+  auto-resolve-enabled: true            # false → ROUNDING breaks stay DETECTED until resolved by hand
+  zone: America/New_York                # decides "today"
+  holidays: [2026-12-25, 2027-01-01]    # skipped by T+1, rejected as trade dates
 ```
+
+Invalid settings stop the application at startup with a clear message.
 
 ---
 
-## Deliberately not here yet
+## Roadmap
 
-Each of these is a planned addition, to be built deliberately rather than inherited:
+These are deliberately left to build by hand, as learning projects. The code has seams ready for each.
 
-- **Kafka** — ingestion currently calls `LedgerService` directly. The seam is already in place: `TradeEvent` is a standalone DTO and the idempotency guard assumes redelivery.
-- **Agentic layer** — the point of this repo. Break triage, resolution proposals, and escalation decisions driven by an agent rather than a threshold ladder.
-- **Resilience4j** — retry and circuit breaker around the ledger write.
-- **Micrometer / Prometheus / Grafana** — run and break metrics.
-- **Tests** — no test sources at all right now.
-- **PostgreSQL** — production-grade database with `trade_date` partitioning, alongside H2 for local runs.
-- **Broker integration** — real fills in place of the simulator.
-- **Dashboard** — the operations view over open breaks.
+- **Kafka:** put a consumer in front of `LedgerService.record(TradeEvent)`. `TradeEvent` is already a standalone message type, and the duplicate check makes redelivery safe.
+- **Resilience:** retry and circuit breaking around ledger writes and runs. A failed write should go to a dead-letter queue, never be silently dropped.
+- **Monitoring:** run and break metrics (Micrometer/Actuator), dashboards, alerting on `FAILED` runs and ageing breaks.
+- **Agentic tool calling:** an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. The audit log's `actor` field already records who acted.
+- **Frontend:** an operations view over open breaks.
+- **PostgreSQL profile:** production database with `trade_date` partitioning.
+- **Authentication:** needed before the API listens on anything other than localhost.
 
 ---
 
@@ -166,20 +220,26 @@ Each of these is a planned addition, to be built deliberately rather than inheri
 ```
 src/main/java/com/agenticrecon/
 ├── AgenticReconApplication.java
-├── audit/           AuditLog, AuditLogRepository
-├── breaks/          Break, BreakRepository, BreakDetectionService, BreakService,
-│                    BreakDetectionResult, AutoResolutionResult
-├── config/          ReconciliationProperties, ThreadPoolConfig
-├── constants/       Constants (BreakCategory, BreakStatus)
-├── ingest/          TradeSimulator, TradeController
-├── ledger/          TradeEvent, TradeRecord, TradeRecordRepository, LedgerService
-├── reconciliation/  ReconciliationRun, ReconciliationRunRepository,
-│                    ReconciliationRunService, ReconciliationService,
-│                    ReconciliationRunResult, api/ReconciliationController
-└── settlement/      SettlementRecord, SettlementRecordRepository,
-                     SettlementSimulator, SettlementResult, SettlementController
+├── audit/           AuditLog, AuditService, AuditEntryResponse
+├── breaks/          Break, BreakStatus (state machine), BreakCategory, BreakClassifier,
+│                    BreakService, BreakController, BreakFilter, request/response types
+├── common/          TradingCalendar (T+1), Decimals, error/ (exceptions, GlobalExceptionHandler)
+├── config/          ReconciliationProperties (validated), TimeConfig (Clock)
+├── ingest/          TradeController, TradeSimulator, request/response types
+├── ledger/          TradeEvent, TradeRecord, LedgerService, TradeRecordRepository
+├── reconciliation/  ReconciliationService, ReconciliationWorker, ReconciliationRunService,
+│                    RunController, PositionController, run types
+└── settlement/      SettlementService (generate + faults, upload), SettlementCsvParser,
+                     SettlementController, SettlementRecord
 
 src/main/resources/
-├── application.yml          H2 datasource, thresholds
+├── application.yml
 └── db/migration/V1__create_schema.sql
+
+src/test/java/com/agenticrecon/
+├── breaks/          BreakClassifierTest, BreakStatusTest
+├── common/          TradingCalendarTest
+├── settlement/      SettlementCsvParserTest
+├── ReconciliationApiTest     end to end through the HTTP API
+└── RunFailureTest            failed runs are recorded and leave nothing behind
 ```

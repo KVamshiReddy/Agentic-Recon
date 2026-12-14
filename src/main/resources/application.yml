@@ -10,7 +10,7 @@ spring:
     password:
     driver-class-name: org.h2.Driver
 
-  # Browser SQL console at /h2-console (reachable from this machine only).
+  # Browser SQL console at /h2-console.
   h2:
     console:
       enabled: true
@@ -25,17 +25,34 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-    baseline-on-migrate: true
+
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
+
+  data:
+    web:
+      pageable:
+        max-page-size: 200
 
 server:
   port: 8080
+  # Listen on this machine only. The API has no authentication, so it must not
+  # be reachable from the network. Change to 0.0.0.0 only behind real auth.
+  address: 127.0.0.1
 
 reconciliation:
-  # |diff| <= rounding-threshold        -> ROUNDING, auto-resolvable
-  # rounding < |diff| <= critical       -> TOLERANCE_EXCEEDED, needs review
-  # |diff| > critical-break-threshold   -> CRITICAL, escalated
+  # |diff| <= rounding-threshold            -> ROUNDING, auto-resolvable
+  # rounding < |diff| <= critical           -> TOLERANCE_EXCEEDED, needs review
+  # |diff| > critical-break-threshold       -> CRITICAL, escalated
   rounding-threshold: 0.00500000
   critical-break-threshold: 0.10000000
+  # When true, each run auto-resolves its ROUNDING breaks as its last step.
   auto-resolve-enabled: true
-  # 0 = size the detection pool dynamically as availableProcessors() * 10
-  thread-pool-size: 0
+  # Market time zone: decides "today" for default trade dates.
+  zone: America/New_York
+  # Non-weekend dates with no trading or settlement (T+1 skips them).
+  holidays:
+    - 2026-12-25
+    - 2027-01-01

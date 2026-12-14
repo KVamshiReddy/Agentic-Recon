@@ -1,170 +1,136 @@
 package com.agenticrecon.breaks;
 
 import com.agenticrecon.audit.AuditLog;
-import com.agenticrecon.audit.AuditLogRepository;
-import com.agenticrecon.config.ReconciliationProperties;
-import com.agenticrecon.constants.Constants;
+import com.agenticrecon.audit.AuditService;
+import com.agenticrecon.common.TradingCalendar;
+import com.agenticrecon.common.error.ConflictException;
+import com.agenticrecon.common.error.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 /**
- * Break lifecycle: auto-resolution of rounding artifacts, manual closure by
- * operations, and the audit trail behind both.
+ * Break lifecycle: recording what a run detected, superseding stale breaks,
+ * auto-resolving rounding artifacts, operator actions, and the audit trail
+ * behind all of them.
  *
- * Only ROUNDING breaks are ever auto-resolved, and the threshold is re-checked
- * here rather than trusted from detection time. Detection and resolution are
- * separate steps that a human can run independently, so the second one does not
- * assume the first was run with the same configuration.
+ * Every status change goes through {@link #transition}, which checks the
+ * {@link BreakStatus} state machine and writes exactly one audit row in the same
+ * transaction as the change.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class BreakService {
 
-    private static final String ENTITY_TYPE = "BREAK";
-
-    private final ReconciliationProperties properties;
     private final BreakRepository breakRepository;
-    private final AuditLogRepository auditLogRepository;
+    private final BreakClassifier classifier;
+    private final AuditService auditService;
+    private final TradingCalendar calendar;
 
+    /** Saves a run's breaks and an audit row for each. Called inside the run's transaction. */
     @Transactional
-    public AutoResolutionResult startAutoResolving(String runId) {
-
-        if (!properties.isAutoResolveEnabled()) {
-            log.info("Auto-resolution is disabled - leaving rounding breaks for review: runId={}", runId);
-            return AutoResolutionResult.builder()
-                    .runId(runId)
-                    .candidates(0)
-                    .autoResolved(0)
-                    .enabled(false)
-                    .build();
+    public void recordDetected(List<Break> breaks) {
+        breakRepository.saveAll(breaks);
+        for (Break b : breaks) {
+            auditService.record(AuditService.ENTITY_BREAK, b.getBreakId(), "DETECTED", AuditService.SYSTEM_ACTOR,
+                    String.format("run=%s category=%s status=%s internal=%s settled=%s difference=%s",
+                            b.getRunId(), b.getCategory(), b.getStatus(),
+                            plain(b.getInternalPosition()), plain(b.getSettlementPosition()),
+                            b.getDifference().toPlainString()));
         }
+    }
 
+    /**
+     * Retires breaks that earlier runs left open for the same trade date. The new
+     * run's findings replace them, so the open queue never shows the same
+     * discrepancy twice. Closed and auto-resolved breaks are history and stay as they are.
+     */
+    @Transactional
+    public int supersedeOpenBreaks(LocalDate tradeDate, String newRunId) {
+        List<Break> stale = breakRepository.findByTradeDateAndStatusInAndRunIdNot(
+                tradeDate, BreakStatus.OPEN, newRunId);
+        for (Break b : stale) {
+            transition(b, BreakStatus.SUPERSEDED, AuditService.SYSTEM_ACTOR,
+                    "Superseded by run " + newRunId);
+        }
+        if (!stale.isEmpty()) {
+            log.info("Superseded {} open breaks for {} (new run {})", stale.size(), tradeDate, newRunId);
+        }
+        return stale.size();
+    }
+
+    /**
+     * Resolves a run's ROUNDING breaks that are still DETECTED. The tolerance is
+     * re-checked against the current configuration rather than trusted from
+     * detection time, since the two steps can run separately.
+     */
+    @Transactional
+    public AutoResolutionResult autoResolve(String runId) {
         List<Break> candidates = breakRepository.findByRunIdAndCategoryAndStatus(
-                runId,
-                Constants.BreakCategory.ROUNDING,
-                Constants.BreakStatus.DETECTED);
-
-        log.info("Auto-resolving rounding breaks: runId={} candidates={}", runId, candidates.size());
+                runId, BreakCategory.ROUNDING, BreakStatus.DETECTED);
 
         int resolved = 0;
-
         for (Break b : candidates) {
-            if (b.getDifference().abs().compareTo(properties.getRoundingThreshold()) > 0) {
-                log.warn("Skipping break {} - difference {} is outside the current tolerance {}",
-                        b.getBreakId(), b.getDifference().abs(), properties.getRoundingThreshold());
+            if (!classifier.withinRoundingTolerance(b.getDifference())) {
+                log.warn("Not auto-resolving {}: difference {} is outside the current tolerance",
+                        b.getBreakId(), b.getDifference().toPlainString());
                 continue;
             }
-
-            b.setStatus(Constants.BreakStatus.AUTO_RESOLVED);
-            b.setResolvedAt(LocalDateTime.now());
-            b.setResolutionNote(String.format(
-                    "AUTO_RESOLVED: rounding difference %s is within tolerance %s",
-                    b.getDifference().abs(), properties.getRoundingThreshold()));
-
-            breakRepository.save(b);
-
-            auditLogRepository.save(AuditLog.builder()
-                    .entityType(ENTITY_TYPE)
-                    .entityId(b.getBreakId())
-                    .action("AUTO_RESOLVED")
-                    .detail(String.format("symbol=%s internal=%s settled=%s difference=%s",
-                            b.getSymbol(), b.getInternalPosition(),
-                            b.getSettlementPosition(), b.getDifference()))
-                    .build());
-
+            transition(b, BreakStatus.AUTO_RESOLVED, AuditService.SYSTEM_ACTOR,
+                    "Rounding difference " + b.getDifference().abs().toPlainString()
+                            + " is within tolerance. Resolved automatically.");
             resolved++;
-            log.info("Auto-resolved break {} - symbol={} difference={}",
-                    b.getBreakId(), b.getSymbol(), b.getDifference());
         }
 
-        log.info("Auto-resolution complete - runId={} resolved={}/{}", runId, resolved, candidates.size());
-
-        return AutoResolutionResult.builder()
-                .runId(runId)
-                .candidates(candidates.size())
-                .autoResolved(resolved)
-                .enabled(true)
-                .build();
+        log.info("Auto-resolution for run {}: {}/{} resolved", runId, resolved, candidates.size());
+        return new AutoResolutionResult(runId, candidates.size(), resolved);
     }
 
+    /** An operator moves a break to UNDER_REVIEW, ESCALATED or CLOSED. */
     @Transactional
-    public Optional<Break> closeBreakManual(String breakId, String resolutionNote) {
-        Optional<Break> found = breakRepository.findByBreakId(breakId);
-
-        if (found.isEmpty()) {
-            log.warn("No break found with id={}", breakId);
-            return Optional.empty();
+    public Break act(String breakId, BreakStatus target, String actor, String note) {
+        Break b = get(breakId);
+        if (!b.getStatus().canTransitionTo(target)) {
+            throw new ConflictException("Break " + breakId + " is " + b.getStatus()
+                    + " and cannot be moved to " + target);
         }
-
-        Break b = found.get();
-
-        if (b.getStatus() == Constants.BreakStatus.CLOSED) {
-            log.warn("Break {} is already closed", breakId);
-            return Optional.of(b);
-        }
-
-        Constants.BreakStatus previousStatus = b.getStatus();
-
-        b.setStatus(Constants.BreakStatus.CLOSED);
-        b.setResolvedAt(LocalDateTime.now());
-        b.setResolutionNote(resolutionNote);
-
-        breakRepository.save(b);
-
-        auditLogRepository.save(AuditLog.builder()
-                .entityType(ENTITY_TYPE)
-                .entityId(breakId)
-                .action("MANUALLY_CLOSED")
-                .detail(String.format("status %s -> CLOSED. note=%s", previousStatus, resolutionNote))
-                .build());
-
-        log.info("Break manually closed: breakId={} previousStatus={}", breakId, previousStatus);
-
-        return Optional.of(b);
+        transition(b, target, actor, note);
+        return b;
     }
 
-    @Transactional
-    public Optional<Break> markUnderReview(String breakId, String note) {
-        Optional<Break> found = breakRepository.findByBreakId(breakId);
-
-        if (found.isEmpty()) {
-            log.warn("No break found with id={}", breakId);
-            return Optional.empty();
-        }
-
-        Break b = found.get();
-        Constants.BreakStatus previousStatus = b.getStatus();
-
-        b.setStatus(Constants.BreakStatus.UNDER_REVIEW);
-        breakRepository.save(b);
-
-        auditLogRepository.save(AuditLog.builder()
-                .entityType(ENTITY_TYPE)
-                .entityId(breakId)
-                .action("MARKED_UNDER_REVIEW")
-                .detail(String.format("status %s -> UNDER_REVIEW. note=%s", previousStatus, note))
-                .build());
-
-        return Optional.of(b);
+    @Transactional(readOnly = true)
+    public Break get(String breakId) {
+        return breakRepository.findByBreakId(breakId)
+                .orElseThrow(() -> new NotFoundException("No break with id " + breakId));
     }
 
-    /** Everything an operator still has to act on. */
-    public List<Break> getOpenBreaks() {
-        return breakRepository.findByStatusIn(List.of(
-                Constants.BreakStatus.DETECTED,
-                Constants.BreakStatus.UNDER_REVIEW,
-                Constants.BreakStatus.ESCALATED));
+    @Transactional(readOnly = true)
+    public Page<Break> search(BreakFilter filter, Pageable pageable) {
+        return breakRepository.findAll(filter.toSpecification(), pageable);
     }
 
-    public List<AuditLog> getBreakAuditTrail(String breakId) {
-        return auditLogRepository.findByEntityTypeAndEntityId(ENTITY_TYPE, breakId);
+    @Transactional(readOnly = true)
+    public List<AuditLog> auditTrail(String breakId) {
+        get(breakId);
+        return auditService.trail(AuditService.ENTITY_BREAK, breakId);
+    }
+
+    private void transition(Break b, BreakStatus target, String actor, String note) {
+        BreakStatus previous = b.getStatus();
+        b.moveTo(target, note, calendar.now());
+        auditService.record(AuditService.ENTITY_BREAK, b.getBreakId(), target.name(), actor,
+                previous + " -> " + target + ": " + note);
+    }
+
+    private static String plain(java.math.BigDecimal value) {
+        return value == null ? "absent" : value.toPlainString();
     }
 
 }

@@ -1,99 +1,116 @@
 package com.agenticrecon.reconciliation;
 
-import com.agenticrecon.breaks.AutoResolutionResult;
-import com.agenticrecon.breaks.BreakDetectionResult;
+import com.agenticrecon.common.TradingCalendar;
+import com.agenticrecon.common.error.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Owns the run row and its state transitions. Nothing else writes to
+ * Owns the run row and its state changes; nothing else writes to
  * reconciliation_runs.
  *
- * Each transition is its own transaction so that a run which fails mid-flight
- * can still be marked FAILED - a run stuck at RUNNING forever is worse than one
- * recorded as failed.
+ * Each change is its own transaction, separate from the reconciliation work,
+ * so a run that fails part-way can still be recorded as FAILED. A run stuck at
+ * RUNNING forever is worse than one recorded as failed.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ReconciliationRunService {
 
-    public static final String STATUS_RUNNING = "RUNNING";
-    public static final String STATUS_COMPLETED = "COMPLETED";
-    public static final String STATUS_FAILED = "FAILED";
+    private static final int MAX_REASON_LENGTH = 2000;
 
-    private final ReconciliationRunRepository reconciliationRunRepository;
+    private final ReconciliationRunRepository runRepository;
+    private final TradingCalendar calendar;
 
     @Transactional
-    public ReconciliationRun startRun(String runId, LocalDate runDate) {
-        if (reconciliationRunRepository.existsByRunDateAndStatus(runDate, STATUS_COMPLETED)) {
-            log.warn("A completed run already exists for {} - starting another", runDate);
-        }
-
-        ReconciliationRun run = ReconciliationRun.builder()
-                .runId(runId)
-                .runDate(runDate)
-                .status(STATUS_RUNNING)
-                .startedAt(LocalDateTime.now())
-                .build();
-
-        reconciliationRunRepository.save(run);
-        log.info("Run started: runId={} date={}", runId, runDate);
-
+    public ReconciliationRun start(LocalDate tradeDate, LocalDate settlementDate) {
+        ReconciliationRun run = runRepository.save(ReconciliationRun.builder()
+                .runId("RUN-" + UUID.randomUUID())
+                .tradeDate(tradeDate)
+                .settlementDate(settlementDate)
+                .status(RunStatus.RUNNING)
+                .startedAt(calendar.now())
+                .build());
+        log.info("Run started: runId={} tradeDate={}", run.getRunId(), tradeDate);
         return run;
     }
 
     @Transactional
-    public ReconciliationRun completeRun(String runId,
-                                         BreakDetectionResult detection,
-                                         AutoResolutionResult resolution) {
-
-        ReconciliationRun run = reconciliationRunRepository.findByRunId(runId)
-                .orElseThrow(() -> new IllegalStateException("Run not found: " + runId));
-
-        int escalated = detection.getCriticalBreaks() + detection.getMissingBreaks();
-
-        run.setStatus(STATUS_COMPLETED);
-        run.setCompletedAt(LocalDateTime.now());
-        run.setTotalSymbols(detection.getSymbolsCompared());
-        run.setSymbolsProcessed(detection.getSymbolsCompared());
-        run.setBreaksDetected(detection.getTotalBreaks());
-        run.setAutoResolved(resolution.getAutoResolved());
-        run.setEscalated(escalated);
-        run.setDurationMs(detection.getDurationMs());
-
-        reconciliationRunRepository.save(run);
-
-        log.info("Run completed: runId={} breaks={} autoResolved={} escalated={} duration={}ms",
-                runId, detection.getTotalBreaks(), resolution.getAutoResolved(),
-                escalated, detection.getDurationMs());
-
+    public ReconciliationRun complete(String runId, ReconciliationOutcome outcome) {
+        ReconciliationRun run = get(runId);
+        run.setStatus(RunStatus.COMPLETED);
+        run.setCompletedAt(calendar.now());
+        run.setSymbolsCompared(outcome.symbolsCompared());
+        run.setBreaksDetected(outcome.breaksDetected());
+        run.setRoundingBreaks(outcome.roundingBreaks());
+        run.setToleranceBreaks(outcome.toleranceBreaks());
+        run.setCriticalBreaks(outcome.criticalBreaks());
+        run.setMissingBreaks(outcome.missingBreaks());
+        run.setAutoResolved(outcome.autoResolved());
+        run.setSuperseded(outcome.superseded());
+        run.setDurationMs(outcome.durationMs());
+        log.info("Run completed: runId={} breaks={} autoResolved={} superseded={} duration={}ms",
+                runId, outcome.breaksDetected(), outcome.autoResolved(), outcome.superseded(), outcome.durationMs());
         return run;
     }
 
     @Transactional
-    public void failRun(String runId, String reason) {
-        reconciliationRunRepository.findByRunId(runId).ifPresent(run -> {
-            run.setStatus(STATUS_FAILED);
-            run.setCompletedAt(LocalDateTime.now());
-            reconciliationRunRepository.save(run);
+    public void fail(String runId, String reason) {
+        runRepository.findByRunId(runId).ifPresent(run -> {
+            run.setStatus(RunStatus.FAILED);
+            run.setCompletedAt(calendar.now());
+            run.setFailureReason(truncate(reason));
             log.error("Run failed: runId={} reason={}", runId, reason);
         });
     }
 
-    public List<ReconciliationRun> getRunsByDate(LocalDate date) {
-        return reconciliationRunRepository.findByRunDate(date);
+    /**
+     * A run left RUNNING at startup was cut off by a shutdown or crash. Its work
+     * was rolled back with its transaction, so it is recorded as FAILED.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void failInterruptedRuns() {
+        List<ReconciliationRun> interrupted = runRepository.findByStatus(RunStatus.RUNNING);
+        for (ReconciliationRun run : interrupted) {
+            run.setStatus(RunStatus.FAILED);
+            run.setCompletedAt(calendar.now());
+            run.setFailureReason("Interrupted: the application stopped while this run was in progress");
+        }
+        if (!interrupted.isEmpty()) {
+            log.warn("Marked {} interrupted run(s) as FAILED", interrupted.size());
+        }
     }
 
-    public Optional<ReconciliationRun> getRun(String runId) {
-        return reconciliationRunRepository.findByRunId(runId);
+    @Transactional(readOnly = true)
+    public ReconciliationRun get(String runId) {
+        return runRepository.findByRunId(runId)
+                .orElseThrow(() -> new NotFoundException("No run with id " + runId));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ReconciliationRun> list(LocalDate tradeDate, Pageable pageable) {
+        return tradeDate == null
+                ? runRepository.findAll(pageable)
+                : runRepository.findByTradeDate(tradeDate, pageable);
+    }
+
+    private static String truncate(String reason) {
+        if (reason == null) {
+            return "Unknown error";
+        }
+        return reason.length() <= MAX_REASON_LENGTH ? reason : reason.substring(0, MAX_REASON_LENGTH);
     }
 
 }

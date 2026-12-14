@@ -1,65 +1,76 @@
 package com.agenticrecon.reconciliation;
 
 import com.agenticrecon.breaks.AutoResolutionResult;
-import com.agenticrecon.breaks.BreakDetectionResult;
-import com.agenticrecon.breaks.BreakDetectionService;
 import com.agenticrecon.breaks.BreakService;
+import com.agenticrecon.common.TradingCalendar;
+import com.agenticrecon.common.error.ConflictException;
+import com.agenticrecon.settlement.SettlementRecordRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
-import java.util.UUID;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Drives one end-to-end reconciliation: open a run, detect breaks, auto-resolve
- * what is safely auto-resolvable, close the run out.
+ * Drives one end-to-end reconciliation: open a run, do the work, close the run.
  *
- * Deliberately not @Transactional. The run-row transitions below are each their
- * own transaction, which is what allows a mid-flight failure to still be
- * recorded as FAILED. Wrapping the whole cycle would roll that record back
- * along with everything else.
+ * Deliberately not @Transactional. The run row's state changes and the
+ * reconciliation work are separate transactions, so a failure in the work is
+ * rolled back while the run is still recorded as FAILED.
+ *
+ * Only one run per trade date can be in progress at a time. That guard is
+ * in-memory, which is correct for this single-instance application; several
+ * instances sharing a database would need a database lock instead.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ReconciliationService {
 
-    private final BreakDetectionService breakDetectionService;
+    private final ReconciliationRunService runService;
+    private final ReconciliationWorker worker;
     private final BreakService breakService;
-    private final ReconciliationRunService reconciliationRunService;
+    private final SettlementRecordRepository settlementRecordRepository;
+    private final TradingCalendar calendar;
 
-    public ReconciliationRunResult execute(LocalDate tradeDate) {
-        String runId = "RUN-" + UUID.randomUUID();
+    private final Set<LocalDate> inProgress = ConcurrentHashMap.newKeySet();
 
-        log.info("Reconciliation requested: runId={} tradeDate={}", runId, tradeDate);
-        reconciliationRunService.startRun(runId, tradeDate);
+    public ReconciliationRun execute(LocalDate requestedTradeDate) {
+        LocalDate tradeDate = calendar.resolveTradeDate(requestedTradeDate);
+        LocalDate settlementDate = calendar.settlementDateFor(tradeDate);
+
+        if (!settlementRecordRepository.existsByTradeDate(tradeDate)) {
+            throw new ConflictException("No settlement loaded for trade date " + tradeDate
+                    + ". Generate or upload settlement first.");
+        }
+        if (!inProgress.add(tradeDate)) {
+            throw new ConflictException("A reconciliation run for " + tradeDate + " is already in progress");
+        }
 
         try {
-            BreakDetectionResult detection = breakDetectionService.detectBreaks(runId, tradeDate);
-            AutoResolutionResult resolution = breakService.startAutoResolving(runId);
-            ReconciliationRun completed =
-                    reconciliationRunService.completeRun(runId, detection, resolution);
-
-            return ReconciliationRunResult.builder()
-                    .runId(runId)
-                    .tradeDate(tradeDate)
-                    .status(completed.getStatus())
-                    .symbolsCompared(detection.getSymbolsCompared())
-                    .totalBreaks(detection.getTotalBreaks())
-                    .roundingBreaks(detection.getRoundingBreaks())
-                    .toleranceExceededBreaks(detection.getToleranceExceededBreaks())
-                    .criticalBreaks(detection.getCriticalBreaks())
-                    .missingBreaks(detection.getMissingBreaks())
-                    .autoResolved(resolution.getAutoResolved())
-                    .escalated(completed.getEscalated())
-                    .durationMs(detection.getDurationMs())
-                    .build();
-
-        } catch (RuntimeException e) {
-            reconciliationRunService.failRun(runId, e.getMessage());
-            throw e;
+            ReconciliationRun run = runService.start(tradeDate, settlementDate);
+            try {
+                ReconciliationOutcome outcome = worker.reconcile(run.getRunId(), tradeDate);
+                return runService.complete(run.getRunId(), outcome);
+            } catch (RuntimeException e) {
+                runService.fail(run.getRunId(), e.getClass().getSimpleName() + ": " + e.getMessage());
+                throw e;
+            }
+        } finally {
+            inProgress.remove(tradeDate);
         }
+    }
+
+    /** Re-runs auto-resolution for a completed run, e.g. after it was disabled during the run. */
+    public AutoResolutionResult autoResolve(String runId) {
+        ReconciliationRun run = runService.get(runId);
+        if (run.getStatus() != RunStatus.COMPLETED) {
+            throw new ConflictException("Run " + runId + " is " + run.getStatus()
+                    + "; only completed runs can be auto-resolved");
+        }
+        return breakService.autoResolve(runId);
     }
 
 }

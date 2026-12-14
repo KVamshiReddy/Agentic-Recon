@@ -1,20 +1,33 @@
 package com.agenticrecon.settlement;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** The clearing house view of a position: one row per symbol per day, 2dp. */
-@Data
+/**
+ * The clearing house view of a position: one row per symbol per trade date, at 2dp.
+ *
+ * Keyed by trade date, the date reconciliation works on. settlement_date is T+1
+ * and is kept for reporting; keying on it would make Friday, Saturday and Sunday
+ * all collide on Monday.
+ */
+@Getter
 @Builder
-@AllArgsConstructor
 @NoArgsConstructor
+@AllArgsConstructor
 @Entity
 @Table(name = "settlement_records")
 public class SettlementRecord {
@@ -23,21 +36,23 @@ public class SettlementRecord {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "trade_date", nullable = false)
+    private LocalDate tradeDate;
+
+    @Column(name = "settlement_date", nullable = false)
+    private LocalDate settlementDate;
+
     @Column(name = "symbol", nullable = false)
     private String symbol;
 
     @Column(name = "settled_shares", nullable = false, precision = 18, scale = 2)
     private BigDecimal settledShares;
 
-    @Column(name = "settlement_date", nullable = false)
-    private LocalDate settlementDate;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", nullable = false)
+    private SettlementSource source;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
-
-    @PrePersist
-    public void prePersist() {
-        this.createdAt = LocalDateTime.now();
-    }
 
 }

@@ -1,32 +1,23 @@
 package com.agenticrecon.ledger;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
  * An inbound fill, before it becomes a ledger row.
  *
- * Kept as a separate type from {@link TradeRecord} so the ingestion edge
- * (simulator today, Kafka or a broker feed later) never hands the persistence
- * layer a half-built entity.
+ * This is the ingestion seam: today the REST API and the simulator build these
+ * and call {@link LedgerService#record(TradeEvent)}. A message consumer (Kafka or
+ * a broker feed) would deserialise into this same type and make the same call,
+ * and the duplicate check in LedgerService already makes redelivery safe.
  */
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class TradeEvent {
-
-    private String fillId;
-    private String userId;
-    private String symbol;
-    private BigDecimal shares;
-    private BigDecimal price;
-    private BigDecimal notional;
-    private LocalDate tradeDate;
-
+public record TradeEvent(
+        String fillId,
+        String userId,
+        String symbol,
+        BigDecimal shares,
+        BigDecimal price,
+        BigDecimal notional,
+        LocalDate tradeDate
+) {
 }
