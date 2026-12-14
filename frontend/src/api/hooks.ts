@@ -4,6 +4,7 @@ import {
   api,
   ApiError,
   unwrap,
+  updateProfile,
   uploadSettlement,
   type AuditEntry,
   type Break,
@@ -13,6 +14,8 @@ import {
   type Trade,
   type Run,
 } from './client'
+import type { RoundingRule } from '../lib/decimal'
+import { DEFAULT_PRECISION, type Precision } from '../lib/precision'
 
 export const OPEN_STATUSES: BreakStatus[] = ['DETECTED', 'UNDER_REVIEW', 'ESCALATED']
 
@@ -23,6 +26,34 @@ export function useSettings() {
     queryKey: ['settings'],
     queryFn: () => unwrap(api.GET('/api/settings')),
     staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * The precision the engine is working at. Falls back to the defaults
+ * (8dp ledger, 2dp settlement) until the settings have loaded.
+ */
+export function usePrecision(): Precision {
+  const settings = useSettings()
+  if (!settings.data) return DEFAULT_PRECISION
+  return {
+    ledger: settings.data.ledgerScale,
+    settlement: settings.data.settlementScale,
+    rounding: settings.data.settlementRounding as RoundingRule,
+  }
+}
+
+export function useProfile() {
+  return useQuery({
+    queryKey: ['profile'],
+    queryFn: () => unwrap(api.GET('/api/profile')),
+  })
+}
+
+export function useProfileHistory() {
+  return useQuery({
+    queryKey: ['profile-history'],
+    queryFn: () => unwrap(api.GET('/api/profile/history')) as Promise<AuditEntry[]>,
   })
 }
 
@@ -199,6 +230,18 @@ export function useGenerateSettlement(options?: { quiet?: boolean }) {
       success: (r) => (options?.quiet ? null : `Settlement loaded: ${r.recordsWritten} records for ${r.tradeDate}`),
     },
   )
+}
+
+export function useUpdateProfile() {
+  const client = useQueryClient()
+  // Errors are shown inline next to the form, not as a toast.
+  return useMutation({
+    mutationFn: updateProfile,
+    onSuccess: (p) => {
+      void client.invalidateQueries()
+      toast.success(`Profile saved: ${p.ledgerScale}dp ledger, ${p.settlementScale}dp settlement`)
+    },
+  })
 }
 
 export function useUploadSettlement() {

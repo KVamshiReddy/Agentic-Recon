@@ -1,4 +1,5 @@
 import type { BreakCategory, BreakStatus } from '../api/client'
+import { placesText, type Precision } from './precision'
 
 export const CATEGORIES: BreakCategory[] = [
   'CRITICAL',
@@ -16,14 +17,20 @@ export const CATEGORY_LABEL: Record<BreakCategory, string> = {
   MISSING_INTERNAL: 'Missing internal',
 }
 
-export const CATEGORY_HELP: Record<BreakCategory, string> = {
-  ROUNDING:
-    'The difference is within the rounding threshold: the ledger keeps 8 decimal places and settlement keeps 2. Safe to auto-resolve.',
-  TOLERANCE_EXCEEDED:
-    'The difference is larger than rounding can explain, but below the critical threshold. Needs a look.',
-  CRITICAL: 'The difference is at or above the critical threshold. Investigate first.',
-  MISSING_SETTLEMENT: 'The ledger has a position for this symbol, but the clearing house settled nothing.',
-  MISSING_INTERNAL: 'The clearing house settled shares in a symbol the ledger has no position in.',
+/** What a category means, with the live precision in the rounding explanation. */
+export function categoryHelp(category: BreakCategory, p: Precision): string {
+  switch (category) {
+    case 'ROUNDING':
+      return `The difference is within the rounding threshold: the ledger keeps ${placesText(p.ledger)} and settlement keeps ${placesText(p.settlement)}. Safe to auto-resolve.`
+    case 'TOLERANCE_EXCEEDED':
+      return 'The difference is larger than rounding can explain, but below the critical threshold. Needs a look.'
+    case 'CRITICAL':
+      return 'The difference is at or above the critical threshold. Investigate first.'
+    case 'MISSING_SETTLEMENT':
+      return 'The ledger has a position for this symbol, but the clearing house settled nothing.'
+    case 'MISSING_INTERNAL':
+      return 'The clearing house settled shares in a symbol the ledger has no position in.'
+  }
 }
 
 export const STATUSES: BreakStatus[] = [

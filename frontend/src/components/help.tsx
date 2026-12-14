@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { ChevronDown, CircleHelp, Lightbulb } from 'lucide-react'
-import { GLOSSARY, type GlossaryKey } from '../lib/glossary'
+import { usePrecision } from '../api/hooks'
+import { glossary, type GlossaryKey } from '../lib/glossary'
 import { clsx } from './ui'
 
 /**
@@ -8,7 +9,7 @@ import { clsx } from './ui'
  * Pass `children` to show different text than the glossary term.
  */
 export function Term({ k, children }: { k: GlossaryKey; children?: ReactNode }) {
-  const entry = GLOSSARY[k]
+  const entry = glossary(usePrecision())[k]
   return (
     <Hint text={entry.text}>
       <span className="cursor-help underline decoration-axis decoration-dotted underline-offset-4">

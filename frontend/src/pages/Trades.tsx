@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Shuffle } from 'lucide-react'
-import { useSimulateTrades, useTrades } from '../api/hooks'
+import { usePrecision, useSimulateTrades, useTrades } from '../api/hooks'
 import { Button, Card, Empty, ErrorBox, Field, Input, PageHeader, Pager, Spinner, Table, Td, Th } from '../components/ui'
 import { HowToRead, Term } from '../components/help'
 import { LedgerFigure } from '../components/figures'
 import { longDate } from '../lib/calendar'
 import { dateTime, count } from '../lib/format'
 import { group } from '../lib/decimal'
+import { placesDp, placesText } from '../lib/precision'
 import { useSession } from '../state/session'
 
 export function TradesPage() {
+  const precision = usePrecision()
   const { tradeDate } = useSession()
   const [params, setParams] = useSearchParams()
   const symbol = params.get('symbol') ?? ''
@@ -37,7 +39,7 @@ export function TradesPage() {
       <HowToRead id="trades">
         <p>
           Each row is one fill: a customer bought a dollar amount of a stock, which works out to a fraction of a share.
-          Our <Term k="ledger">ledger</Term> keeps that share count to 8 decimal places. The same fill sent twice is only
+          Our <Term k="ledger">ledger</Term> keeps that share count to {placesText(precision.ledger)}. The same fill sent twice is only
           recorded once.
         </p>
       </HowToRead>
@@ -103,7 +105,7 @@ export function TradesPage() {
                   <tr>
                     <Th>Fill</Th>
                     <Th>Symbol</Th>
-                    <Th align="right">Shares (8dp)</Th>
+                    <Th align="right">Shares ({placesDp(precision.ledger)})</Th>
                     <Th align="right">Price</Th>
                     <Th align="right">Notional</Th>
                     <Th>Account</Th>

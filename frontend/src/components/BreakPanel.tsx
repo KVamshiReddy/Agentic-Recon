@@ -4,8 +4,9 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { CircleArrowUp, CircleCheckBig, Copy, Eye, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AuditEntry, Break, BreakStatus } from '../api/client'
-import { useAudit, useBreak, useBreakAction, type BreakAction } from '../api/hooks'
-import { CATEGORY_HELP, STATUS_LABEL, canMoveTo, isOpen } from '../lib/breaks'
+import { useAudit, useBreak, useBreakAction, usePrecision, type BreakAction } from '../api/hooks'
+import { STATUS_LABEL, canMoveTo, categoryHelp, isOpen } from '../lib/breaks'
+import { placesShort } from '../lib/precision'
 import { longDate } from '../lib/calendar'
 import { dateTime, shortId } from '../lib/format'
 import { InfoTip } from './help'
@@ -66,19 +67,20 @@ function BreakIdLine({ breakId }: { breakId: string }) {
 }
 
 function BreakBody({ brk }: { brk: Break }) {
+  const precision = usePrecision()
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
         <CategoryBadge category={brk.category} />
         <StatusBadge status={brk.status} />
       </div>
-      <p className="text-sm text-ink-2">{CATEGORY_HELP[brk.category]}</p>
+      <p className="text-sm text-ink-2">{categoryHelp(brk.category, precision)}</p>
 
       <dl className="divide-y divide-line rounded-lg border border-line">
-        <Row label="Our ledger (8 decimals)">
+        <Row label={`Our ledger (${placesShort(precision.ledger)})`}>
           <LedgerFigure value={brk.internalPosition} />
         </Row>
-        <Row label="Clearing house (2 decimals)">
+        <Row label={`Clearing house (${placesShort(precision.settlement)})`}>
           <SettledFigure value={brk.settlementPosition} />
         </Row>
         <Row label={<>Difference <InfoTip text="Our ledger minus the clearing house. Positive: we think we hold more than was settled." /></>} strong>

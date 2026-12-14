@@ -15,6 +15,7 @@ import { RunsPage } from './pages/Runs'
 import { RunDetailPage } from './pages/RunDetail'
 import { SettlementPage } from './pages/Settlement'
 import { TradesPage } from './pages/Trades'
+import { ProfilePage } from './pages/Profile'
 import { NotFoundPage } from './pages/NotFound'
 import './index.css'
 
@@ -50,6 +51,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="runs/:runId" element={<RunDetailPage />} />
               <Route path="settlement" element={<SettlementPage />} />
               <Route path="trades" element={<TradesPage />} />
+              <Route path="profile" element={<ProfilePage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>

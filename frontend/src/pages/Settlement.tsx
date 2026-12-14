@@ -1,18 +1,20 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { FileSpreadsheet, FileUp, Shuffle, X } from 'lucide-react'
 import { ApiError, type SettlementResult } from '../api/client'
-import { useGenerateSettlement, useSettlements, useUploadSettlement, type FaultCounts } from '../api/hooks'
+import { useGenerateSettlement, usePrecision, useSettlements, useUploadSettlement, type FaultCounts } from '../api/hooks'
 import { SettledFigure } from '../components/figures'
 import { Button, Card, Checkbox, Empty, ErrorBox, PageHeader, Spinner, Stepper, Table, Td, Th, clsx } from '../components/ui'
 import { HowToRead, Term } from '../components/help'
 import { longDate, nextBusinessDay } from '../lib/calendar'
 import { count } from '../lib/format'
+import { placesDp, placesText, roundingLabel } from '../lib/precision'
 import { useSession } from '../state/session'
 
 const NO_FAULTS: FaultCounts = { missing: 0, phantom: 0, tolerance: 0, critical: 0 }
 const MAX_BYTES = 2 * 1024 * 1024
 
 export function SettlementPage() {
+  const precision = usePrecision()
   const { tradeDate, holidays } = useSession()
   const records = useSettlements(tradeDate)
   const loaded = (records.data?.length ?? 0) > 0
@@ -29,8 +31,8 @@ export function SettlementPage() {
       />
       <HowToRead id="settlement">
         <p>
-          The <Term k="settlement">settlement</Term> file lists, per stock, how many shares the clearing house settled, to
-          2 decimal places. Reconciliation compares it with our ledger.
+          The <Term k="settlement">settlement</Term> file lists, per stock, how many shares the clearing house settled, to{' '}
+          {placesText(precision.settlement)}. Reconciliation compares it with our ledger.
         </p>
         <p>
           There are two ways to load one. <strong>Generate</strong> builds it from our own ledger, rounded the way the
@@ -87,7 +89,7 @@ export function SettlementPage() {
                 <thead>
                   <tr>
                     <Th>Symbol</Th>
-                    <Th align="right">Settled shares (2dp)</Th>
+                    <Th align="right">Settled shares ({placesDp(precision.settlement)})</Th>
                     <Th>Settlement date</Th>
                   </tr>
                 </thead>
@@ -119,6 +121,7 @@ function GenerateCard({
   onResult: (r: SettlementResult) => void
 }) {
   const generate = useGenerateSettlement()
+  const precision = usePrecision()
   const [faults, setFaults] = useState<FaultCounts>(NO_FAULTS)
   const [replace, setReplace] = useState(false)
   const setFault = (k: keyof FaultCounts) => (v: number) => setFaults((f) => ({ ...f, [k]: v }))
@@ -126,13 +129,13 @@ function GenerateCard({
   return (
     <Card
       title={<span className="flex items-center gap-2"><Shuffle className="size-4 text-ink-2" aria-hidden /> Generate a file</span>}
-      subtitle="Builds the file from our ledger, rounded to 2 decimals. Add problems below to test the engine."
+      subtitle={`Builds the file from our ledger, rounded to ${placesText(precision.settlement)} (${roundingLabel(precision.rounding).toLowerCase()}). Add problems below to test the engine.`}
     >
       <div className="space-y-1">
         <Stepper label="Missing settlement" hint="Leave a traded symbol out" value={faults.missing} onChange={setFault('missing')} />
-        <Stepper label="Phantom settlement" hint="Settle a symbol nobody traded (10.00 shares)" value={faults.phantom} onChange={setFault('phantom')} />
-        <Stepper label="Tolerance breach" hint="Add 0.05 shares to a symbol" value={faults.tolerance} onChange={setFault('tolerance')} />
-        <Stepper label="Critical breach" hint="Add 1.00 share to a symbol" value={faults.critical} onChange={setFault('critical')} />
+        <Stepper label="Phantom settlement" hint="Settle a symbol nobody traded (10 shares)" value={faults.phantom} onChange={setFault('phantom')} />
+        <Stepper label="Tolerance breach" hint="Add shares to a symbol: more than rounding, below critical" value={faults.tolerance} onChange={setFault('tolerance')} />
+        <Stepper label="Critical breach" hint="Add ten times the critical threshold to a symbol" value={faults.critical} onChange={setFault('critical')} />
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <Checkbox
@@ -165,6 +168,7 @@ function UploadCard({
 }) {
   const { actor } = useSession()
   const upload = useUploadSettlement()
+  const precision = usePrecision()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [replace, setReplace] = useState(false)
@@ -193,7 +197,7 @@ function UploadCard({
       title={<span className="flex items-center gap-2"><FileUp className="size-4 text-ink-2" aria-hidden /> Upload the clearing house file</span>}
       subtitle={
         <>
-          CSV with the header <code className="font-mono">symbol,settled_shares</code>, one row per symbol, at most 2 decimal places.
+          CSV with the header <code className="font-mono">symbol,settled_shares</code>, one row per symbol, at most {placesText(precision.settlement)}.
         </>
       }
     >

@@ -165,7 +165,9 @@ public class SettlementService {
      * the settlement precision is too coarse to land between them.
      *
      * The leftover from rounding is added on top of the shift, so the margin on
-     * each side must cover it: half a unit of the last settled decimal place.
+     * each side must cover it. Rounding to the nearest (HALF_UP, HALF_DOWN,
+     * HALF_EVEN) leaves at most half a unit of the last settled decimal place;
+     * the other rules (DOWN, UP, FLOOR, CEILING) can leave almost a whole unit.
      */
     private static BigDecimal toleranceShift(ReconciliationProfile profile) {
         BigDecimal rounding = profile.getRoundingThreshold();
@@ -173,7 +175,12 @@ public class SettlementService {
         BigDecimal halfway = rounding.add(critical).divide(BigDecimal.valueOf(2));
         BigDecimal shift = halfway.setScale(profile.getSettlementScale(), RoundingMode.HALF_UP);
 
-        BigDecimal maxRoundingLeftover = new BigDecimal("0.5").movePointLeft(profile.getSettlementScale());
+        BigDecimal maxRoundingLeftover = BigDecimal.ONE.movePointLeft(profile.getSettlementScale());
+        RoundingMode rule = profile.getSettlementRounding();
+        if (rule == RoundingMode.HALF_UP || rule == RoundingMode.HALF_DOWN
+                || rule == RoundingMode.HALF_EVEN) {
+            maxRoundingLeftover = new BigDecimal("0.5").movePointLeft(profile.getSettlementScale());
+        }
         BigDecimal smallest = shift.subtract(maxRoundingLeftover);
         BigDecimal largest = shift.add(maxRoundingLeftover);
         if (smallest.compareTo(rounding) <= 0 || largest.compareTo(critical) > 0) {

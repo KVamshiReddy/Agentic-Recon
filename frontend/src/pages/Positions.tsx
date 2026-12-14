@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { CircleCheck, FileX } from 'lucide-react'
-import { usePositions } from '../api/hooks'
+import { usePositions, usePrecision } from '../api/hooks'
 import { CategoryBadge, Chip } from '../components/badges'
 import { DifferenceFigure, DroppedDigitsKey, LedgerFigure, SettledFigure } from '../components/figures'
 import { Card, Checkbox, Empty, ErrorBox, PageHeader, Spinner, Stat, Table, Td, Th } from '../components/ui'
 import { HowToRead, Term } from '../components/help'
 import { longDate } from '../lib/calendar'
 import { count } from '../lib/format'
+import { placesDp, placesShort, placesText } from '../lib/precision'
 import { useSession } from '../state/session'
 
 export function PositionsPage() {
+  const precision = usePrecision()
   const { tradeDate } = useSession()
   const positions = usePositions(tradeDate)
   const [onlyDifferences, setOnlyDifferences] = useState(false)
@@ -38,9 +40,9 @@ export function PositionsPage() {
       />
       <HowToRead id="positions">
         <p>
-          Each row is one stock. <strong>Ledger</strong> is the total from our own <Term k="ledger">ledger</Term>, to 8
-          decimal places. <strong>Settled</strong> is the total in the clearing house’s <Term k="settlement">settlement</Term>{' '}
-          file, to 2. The <span className="rounded-sm bg-dropped px-1 font-mono">highlighted digits</span> are the part
+          Each row is one stock. <strong>Ledger</strong> is the total from our own <Term k="ledger">ledger</Term>, to{' '}
+          {placesText(precision.ledger)}. <strong>Settled</strong> is the total in the clearing house’s{' '}
+          <Term k="settlement">settlement</Term> file, to {placesText(precision.settlement)}. The <span className="rounded-sm bg-dropped px-1 font-mono">highlighted digits</span> are the part
           settlement drops.
         </p>
         <p>
@@ -54,7 +56,7 @@ export function PositionsPage() {
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Symbols" value={count(total)} />
-            <Stat label="Match exactly" value={count(matched)} note="Ledger already at 2dp" />
+            <Stat label="Match exactly" value={count(matched)} note={`Ledger already at ${placesDp(precision.settlement)}`} />
             <Stat label="Rounding only" value={count(rounding)} note="Expected; auto-resolved by a run" />
             <Stat label="Need a look" value={count(total - matched - rounding)} note={`${ledgerOnly} ledger only · ${settlementOnly} settlement only`} />
           </div>
@@ -87,8 +89,8 @@ export function PositionsPage() {
                 <thead>
                   <tr>
                     <Th>Symbol</Th>
-                    <Th align="right">Our ledger (8 decimals)</Th>
-                    <Th align="right">Clearing house (2 decimals)</Th>
+                    <Th align="right">Our ledger ({placesShort(precision.ledger)})</Th>
+                    <Th align="right">Clearing house ({placesShort(precision.settlement)})</Th>
                     <Th align="right">Difference</Th>
                     <Th>Result</Th>
                   </tr>

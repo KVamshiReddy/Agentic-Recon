@@ -8,6 +8,8 @@ import { BreaksTable, type BreakSort } from '../components/BreaksTable'
 import { Button, Card, Empty, ErrorBox, PageHeader, Spinner, Stat } from '../components/ui'
 import { longDate } from '../lib/calendar'
 import { count, dateTime, duration, shortId } from '../lib/format'
+import { placesText } from '../lib/precision'
+import type { Run } from '../api/client'
 
 export function RunDetailPage() {
   const { runId } = useParams()
@@ -66,6 +68,7 @@ export function RunDetailPage() {
             <Stat label="Missing" value={count(run.data.missingBreaks)} />
             <Stat label="Closed automatically" value={count(run.data.autoResolved)} note={run.data.superseded ? `${count(run.data.superseded)} earlier breaks replaced` : undefined} />
           </div>
+          <RunSettings run={run.data} />
           <Card title="Breaks from this run" subtitle="Click a break to see its numbers and history" bodyClassName="p-0">
             {breaks.isPending && <Spinner />}
             {breaks.error && (
@@ -95,5 +98,24 @@ export function RunDetailPage() {
         </>
       )}
     </>
+  )
+}
+
+/** The profile settings this run used. Runs from before profiles existed have none. */
+function RunSettings({ run }: { run: Run }) {
+  if (run.ledgerScale === null || run.settlementScale === null) {
+    return (
+      <p className="mb-6 text-xs text-ink-2">
+        Settings used: not recorded (this run is older than configurable precision; it used 8 decimal places against 2).
+      </p>
+    )
+  }
+  return (
+    <p className="mb-6 text-xs text-ink-2">
+      Settings used: ledger {placesText(run.ledgerScale)}, settlement {placesText(run.settlementScale)}, rounding up to{' '}
+      <span className="num font-mono">{run.roundingThreshold}</span>, critical above{' '}
+      <span className="num font-mono">{run.criticalThreshold}</span>
+      {run.profileCode && <> (profile {run.profileCode})</>}.
+    </p>
   )
 }

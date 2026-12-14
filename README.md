@@ -120,14 +120,15 @@ The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's
 
 | Screen | What it does |
 |---|---|
-| **Home** (`/`) | Explains the problem with one worked trade ($50 → 0.26392188 shares → 0.26 settled), the five kinds of break and what happens to each, the daily flow, and a glossary. Shows where today stands |
+| **Home** (`/`) | Explains the problem with one worked trade ($50 → 0.26392188 shares → 0.26 settled, recalculated at the profile's precision), the five kinds of break and what happens to each, the daily flow, and a glossary. Shows where today stands |
 | **Guided tour** | The demo, one step at a time: record trades, load a settlement file with chosen problems, reconcile, then open a break. Each step explains its result with the real numbers |
 | **Dashboard** | One sentence saying where the selected date stands and what to do next, the three daily steps, and the latest run's results |
-| **Positions** | Every symbol's 8dp ledger position next to its 2dp settled position, with the digits settlement drops highlighted and each difference classified |
+| **Positions** | Every symbol's ledger position next to its settled position, each at the profile's precision, with the digits settlement drops highlighted and each difference classified |
 | **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked |
-| **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks |
+| **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV; invalid lines are reported by line number |
 | **Trades** | Simulate fills and browse the ledger |
+| **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history |
 
 Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date and your name in the top bar apply to every screen; your name is what the audit trail records. There are light and dark themes.
 

@@ -14,7 +14,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { useOverview } from '../api/hooks'
+import { useOverview, usePrecision } from '../api/hooks'
 import { CategoryBadge } from '../components/badges'
 import { LedgerFigure } from '../components/figures'
 import { ThemeToggle } from '../components/Layout'
@@ -25,7 +25,8 @@ import type { BreakCategory } from '../api/client'
 const KIND_ORDER: BreakCategory[] = ['ROUNDING', 'TOLERANCE_EXCEEDED', 'CRITICAL', 'MISSING_SETTLEMENT', 'MISSING_INTERNAL']
 import { longDate } from '../lib/calendar'
 import { count } from '../lib/format'
-import { GLOSSARY } from '../lib/glossary'
+import { glossary } from '../lib/glossary'
+import { exampleTrade, placesShort, placesText } from '../lib/precision'
 import { useSession } from '../state/session'
 import { clsx } from '../components/ui'
 
@@ -70,6 +71,7 @@ export function HomePage() {
 // ------------------------------------------------------------------ hero
 
 function Hero() {
+  const precision = usePrecision()
   const { tradeDate } = useSession()
   const overview = useOverview(tradeDate)
   const o = overview.data
@@ -82,8 +84,9 @@ function Hero() {
           Find every share where our books and the clearing house disagree.
         </h1>
         <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-2">
-          Customers buy fractions of a share, so our ledger counts to <strong className="text-ink">8 decimal places</strong>.
-          The clearing house settles to <strong className="text-ink">2</strong>. This app compares the two every day,
+          Customers buy fractions of a share, so our ledger counts to{' '}
+          <strong className="text-ink">{placesText(precision.ledger)}</strong>. The clearing house settles to{' '}
+          <strong className="text-ink">{placesText(precision.settlement)}</strong>. This app compares the two every day,
           closes the differences that are only rounding, and puts the rest in front of a person, with a full record
           of what was done.
         </p>
@@ -163,6 +166,8 @@ function StatusLine({ done, text }: { done: boolean; text: string }) {
 // ------------------------------------------------------------- example
 
 function Example() {
+  const precision = usePrecision()
+  const example = exampleTrade(precision)
   return (
     <Section
       eyebrow="The problem, in one trade"
@@ -175,20 +180,20 @@ function Example() {
           <div className="text-sm text-ink-2">of AAPL at $189.45</div>
         </ExampleBox>
         <Arrow />
-        <ExampleBox icon={ScrollText} label="Our ledger records (8 decimals)">
+        <ExampleBox icon={ScrollText} label={`Our ledger records (${placesShort(precision.ledger)})`}>
           <div className="text-2xl">
-            <LedgerFigure value="0.26392188" />
+            <LedgerFigure value={example.ledger} />
           </div>
           <div className="text-sm text-ink-2">shares, exactly $50 worth</div>
         </ExampleBox>
         <Arrow />
-        <ExampleBox icon={Building2} label="The clearing house settles (2 decimals)">
-          <div className="num font-mono text-2xl">0.26</div>
+        <ExampleBox icon={Building2} label={`The clearing house settles (${placesShort(precision.settlement)})`}>
+          <div className="num font-mono text-2xl">{example.settled}</div>
           <div className="text-sm text-ink-2">shares, one business day later</div>
         </ExampleBox>
         <Arrow />
         <ExampleBox icon={GitCompareArrows} label="The difference is a “break”" highlight>
-          <div className="num font-mono text-2xl">0.00392188</div>
+          <div className="num font-mono text-2xl">{example.difference}</div>
           <div className="text-sm text-ink-2">harmless rounding, closed automatically</div>
         </ExampleBox>
       </ol>
@@ -270,18 +275,19 @@ function Kinds() {
 // --------------------------------------------------------------- daily
 
 function Daily() {
+  const precision = usePrecision()
   const steps: { icon: LucideIcon; title: string; text: string; to: string; link: string }[] = [
     {
       icon: ScrollText,
       title: 'Trades are recorded',
-      text: 'Every fill lands in the ledger at 8 decimal places. Here you can simulate them.',
+      text: `Every fill lands in the ledger at ${placesText(precision.ledger)}. Here you can simulate them.`,
       to: '/trades',
       link: 'Trades',
     },
     {
       icon: ListChecks,
       title: 'The settlement file arrives',
-      text: 'The next business day (T+1), the clearing house sends what it settled, at 2 decimal places. Generate one, or upload a CSV.',
+      text: `The next business day (T+1), the clearing house sends what it settled, at ${placesText(precision.settlement)}. Generate one, or upload a CSV.`,
       to: '/settlement',
       link: 'Settlement',
     },
@@ -324,10 +330,11 @@ function Daily() {
 // ------------------------------------------------------------ glossary
 
 function Glossary() {
+  const precision = usePrecision()
   return (
     <Section eyebrow="Words you’ll see" title="Glossary">
       <dl className="grid gap-x-10 gap-y-5 rounded-xl border border-line bg-surface p-6 md:grid-cols-2">
-        {Object.values(GLOSSARY).map((g) => (
+        {Object.values(glossary(precision)).map((g) => (
           <div key={g.term}>
             <dt className="text-sm font-medium">{g.term}</dt>
             <dd className="mt-1 text-sm leading-relaxed text-ink-2">{g.text}</dd>

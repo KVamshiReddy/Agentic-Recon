@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { group, isNegative, isZero, roundHalfUp, signed, splitAtSettlement } from './decimal'
+import { group, isNegative, isZero, roundDecimal, roundHalfUp, signed, splitAtSettlement, subtract } from './decimal'
 
 describe('splitAtSettlement', () => {
   it('splits an 8dp ledger figure at 2dp', () => {
@@ -11,6 +11,11 @@ describe('splitAtSettlement', () => {
   })
   it('keeps the sign of negative values', () => {
     expect(splitAtSettlement('-0.00456789')).toEqual({ kept: '-0.00', dropped: '456789' })
+  })
+  it('works at other precisions', () => {
+    expect(splitAtSettlement('1.123456', 6, 2)).toEqual({ kept: '1.12', dropped: '3456' })
+    expect(splitAtSettlement('3.4', 4, 0)).toEqual({ kept: '3', dropped: '4000' })
+    expect(splitAtSettlement('1.25', 2, 4)).toEqual({ kept: '1.2500', dropped: '' })
   })
 })
 
@@ -54,5 +59,31 @@ describe('roundHalfUp', () => {
     expect(roundHalfUp('7', 2)).toBe('7.00')
     expect(roundHalfUp('0.004', 2)).toBe('0.00')
     expect(roundHalfUp('-0.004', 2)).toBe('0.00')
+  })
+})
+
+describe('roundDecimal', () => {
+  it('follows each rounding rule like Java BigDecimal', () => {
+    expect(roundDecimal('1.125', 2, 'UP')).toBe('1.13')
+    expect(roundDecimal('1.129', 2, 'DOWN')).toBe('1.12')
+    expect(roundDecimal('-1.121', 2, 'CEILING')).toBe('-1.12')
+    expect(roundDecimal('-1.121', 2, 'FLOOR')).toBe('-1.13')
+    expect(roundDecimal('1.125', 2, 'HALF_DOWN')).toBe('1.12')
+    expect(roundDecimal('1.125', 2, 'HALF_EVEN')).toBe('1.12')
+    expect(roundDecimal('1.135', 2, 'HALF_EVEN')).toBe('1.14')
+  })
+  it('rounds to whole numbers', () => {
+    expect(roundDecimal('3.4', 0, 'HALF_UP')).toBe('3')
+    expect(roundDecimal('7.5', 0, 'HALF_UP')).toBe('8')
+  })
+  it('pads when the value is already precise enough', () => {
+    expect(roundDecimal('2.5', 4, 'DOWN')).toBe('2.5000')
+  })
+})
+
+describe('subtract', () => {
+  it('is exact at the given precision', () => {
+    expect(subtract('0.26392188', '0.26', 8)).toBe('0.00392188')
+    expect(subtract('7.5', '8', 4)).toBe('-0.5000')
   })
 })

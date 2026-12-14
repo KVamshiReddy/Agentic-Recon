@@ -14,12 +14,13 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Overview } from '../api/client'
-import { useGenerateSettlement, useOverview, useRunReconciliation, useSimulateTrades } from '../api/hooks'
+import { useGenerateSettlement, useOverview, usePrecision, useRunReconciliation, useSimulateTrades } from '../api/hooks'
 import { CategoryIcon, RunStatusBadge } from '../components/badges'
 import { BarList, ViewToggle, type ChartView } from '../components/charts'
 import { InfoTip, Term } from '../components/help'
 import { Button, Card, ErrorBox, PageHeader, Spinner, Stat, clsx } from '../components/ui'
 import { CATEGORY_LABEL } from '../lib/breaks'
+import { placesText } from '../lib/precision'
 import { longDate } from '../lib/calendar'
 import { count, duration, shortId } from '../lib/format'
 import { useSession } from '../state/session'
@@ -42,6 +43,7 @@ export function DashboardPage() {
 }
 
 function DashboardBody({ o }: { o: Overview }) {
+  const precision = usePrecision()
   const run = o.latestRun
   const reconciled = run?.status === 'COMPLETED'
   return (
@@ -64,7 +66,7 @@ function DashboardBody({ o }: { o: Overview }) {
               }
             />
             <Stat
-              label={<>Closed automatically <InfoTip text="Rounding leftovers: the ledger keeps 8 decimals and settlement keeps 2. The engine closes these itself and records why." /></>}
+              label={<>Closed automatically <InfoTip text={`Rounding leftovers: the ledger keeps ${placesText(precision.ledger)} and settlement keeps ${placesText(precision.settlement)}. The engine closes these itself and records why.`} /></>}
               value={count(run.autoResolved)}
               note={`of ${count(run.breaksDetected)} differences found`}
             />

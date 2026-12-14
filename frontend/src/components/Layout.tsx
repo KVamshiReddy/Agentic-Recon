@@ -15,6 +15,7 @@ import {
   Moon,
   Scale,
   ScrollText,
+  SlidersHorizontal,
   Sun,
   User,
   WifiOff,
@@ -50,6 +51,12 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/trades', label: 'Trades', icon: ScrollText, hint: 'Every fill in our ledger' },
       { to: '/settlement', label: 'Settlement', icon: ListChecks, hint: 'The clearing house file' },
       { to: '/runs', label: 'Runs', icon: Workflow, hint: 'History of every comparison' },
+    ],
+  },
+  {
+    title: 'Setup',
+    items: [
+      { to: '/profile', label: 'Profile', icon: SlidersHorizontal, hint: 'Precision, rounding and thresholds' },
     ],
   },
   {

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { ArrowRight, CircleCheck, Lock, Play, RotateCcw } from 'lucide-react'
 import type { Run, SettlementResult, SimulationResult } from '../api/client'
 import {
+  usePrecision,
   useBreaks,
   useGenerateSettlement,
   usePositions,
@@ -12,10 +13,11 @@ import {
 } from '../api/hooks'
 import { CategoryBadge } from '../components/badges'
 import { DifferenceFigure, DroppedDigitsKey, LedgerFigure, SettledFigure } from '../components/figures'
-import { roundHalfUp } from '../lib/decimal'
+import { roundDecimal } from '../lib/decimal'
+import { placesText } from '../lib/precision'
 import { Term } from '../components/help'
 import { Button, Checkbox, ErrorBox, PageHeader, Select, Table, Td, Th, clsx } from '../components/ui'
-import { CATEGORY_HELP } from '../lib/breaks'
+import { categoryHelp } from '../lib/breaks'
 import { longDate, nextBusinessDay } from '../lib/calendar'
 import { count } from '../lib/format'
 import { useSession } from '../state/session'
@@ -156,6 +158,7 @@ function Explain({ children }: { children: ReactNode }) {
 // ------------------------------------------------------------- step 1
 
 function TradesStep({ tradeDate, onDone }: { tradeDate: string; onDone: (r: SimulationResult) => void }) {
+  const precision = usePrecision()
   const simulate = useSimulateTrades({ quiet: true })
   const [n, setN] = useState(200)
   return (
@@ -163,7 +166,7 @@ function TradesStep({ tradeDate, onDone }: { tradeDate: string; onDone: (r: Simu
       <Explain>
         <p>
           Customers place orders in dollars, like “$50 of AAPL”, so they end up with fractions of a share. Each fill is
-          written to our <Term k="ledger">ledger</Term> to 8 decimal places.
+          written to our <Term k="ledger">ledger</Term> to {placesText(precision.ledger)}.
         </p>
         <p className="text-ink-2">We’ll simulate a day of random fills across ten well-known stocks.</p>
       </Explain>
@@ -202,6 +205,7 @@ function SettlementStep({
   onDone: (r: SettlementResult) => void
 }) {
   const generate = useGenerateSettlement({ quiet: true })
+  const precision = usePrecision()
   const positions = usePositions(tradeDate)
   const [faults, setFaults] = useState<FaultCounts>({ missing: 1, phantom: 1, tolerance: 1, critical: 1 })
   const preview = (positions.data ?? []).filter((p) => p.internalPosition !== null).slice(0, 4)
@@ -211,7 +215,7 @@ function SettlementStep({
       <Explain>
         <p>
           On {settleDate}, one business day later (<Term k="t1">T+1</Term>), the clearing house sends its{' '}
-          <Term k="settlement">settlement</Term> file. It totals each symbol and keeps only <strong>2 decimal places</strong>.
+          <Term k="settlement">settlement</Term> file. It totals each symbol and keeps only <strong>{placesText(precision.settlement)}</strong>.
           Here is what our ledger says we should see:
         </p>
       </Explain>
@@ -231,7 +235,7 @@ function SettlementStep({
                   <Td className="font-medium">{p.symbol}</Td>
                   <Td align="right"><LedgerFigure value={p.internalPosition} /></Td>
                   <Td align="right">
-                    {p.internalPosition && <SettledFigure value={roundHalfUp(p.internalPosition, 2)} />}
+                    {p.internalPosition && <SettledFigure value={roundDecimal(p.internalPosition, precision.settlement, precision.rounding)} />}
                   </Td>
                 </tr>
               ))}
@@ -307,6 +311,7 @@ function ReconcileStep({ tradeDate, onDone }: { tradeDate: string; onDone: (r: R
 // ------------------------------------------------------------- step 4
 
 function ResultStep({ run }: { run: Run }) {
+  const precision = usePrecision()
   const open = useBreaks({ runId: run.runId, open: true, page: 0, size: 20, sort: 'id,asc' })
   const rows = open.data?.content ?? []
   const first = rows[0]
@@ -334,7 +339,7 @@ function ResultStep({ run }: { run: Run }) {
               <li key={b.breakId} className="grid gap-2 px-4 py-3 sm:grid-cols-[6rem_12rem_1fr_auto] sm:items-center">
                 <span className="font-medium">{b.symbol}</span>
                 <span><CategoryBadge category={b.category} /></span>
-                <span className="text-sm text-ink-2">{CATEGORY_HELP[b.category]}</span>
+                <span className="text-sm text-ink-2">{categoryHelp(b.category, precision)}</span>
                 <span className="text-right text-sm">
                   <DifferenceFigure value={b.difference} />
                 </span>

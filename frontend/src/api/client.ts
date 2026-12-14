@@ -14,6 +14,7 @@ export type SettlementResult = Schemas['SettlementResult']
 export type Trade = Schemas['TradeResponse']
 export type SimulationResult = Schemas['SimulationResult']
 export type AutoResolution = Schemas['AutoResolutionResult']
+export type Profile = Schemas['ProfileResponse']
 export type PageMeta = Schemas['PageMetadata']
 export type BreakCategory = Break['category']
 export type BreakStatus = Break['status']
@@ -87,6 +88,61 @@ export async function unwrap<T>(
     throw await problemFrom(response, error)
   }
   return data
+}
+
+export interface ProfileForm {
+  name: string
+  ledgerScale: number
+  settlementScale: number
+  settlementRounding: string
+  /** Plain decimal strings, sent as exact JSON numbers. */
+  roundingThreshold: string
+  criticalThreshold: string
+  autoResolveEnabled: boolean
+  actor: string
+}
+
+const DECIMAL = /^\d+(\.\d+)?$/
+
+/**
+ * Saves the reconciliation profile. Built by hand rather than with
+ * JSON.stringify so the thresholds go out exactly as typed: turning
+ * "0.000000000000000001" into a JavaScript number would change it.
+ */
+export async function updateProfile(form: ProfileForm): Promise<Profile> {
+  const problems: string[] = []
+  if (!DECIMAL.test(form.roundingThreshold)) problems.push('Rounding threshold must be a plain decimal number, like 0.005')
+  if (!DECIMAL.test(form.criticalThreshold)) problems.push('Critical threshold must be a plain decimal number, like 0.1')
+  if (problems.length > 0) {
+    throw new ApiError(400, 'Invalid profile', problems)
+  }
+
+  const body =
+    '{' +
+    `"name":${JSON.stringify(form.name)},` +
+    `"ledgerScale":${form.ledgerScale},` +
+    `"settlementScale":${form.settlementScale},` +
+    `"settlementRounding":${JSON.stringify(form.settlementRounding)},` +
+    `"roundingThreshold":${form.roundingThreshold},` +
+    `"criticalThreshold":${form.criticalThreshold},` +
+    `"autoResolveEnabled":${form.autoResolveEnabled},` +
+    `"actor":${JSON.stringify(form.actor)}` +
+    '}'
+
+  let response: Response
+  try {
+    response = await fetch('/api/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    })
+  } catch {
+    throw new ApiError(0, UNREACHABLE)
+  }
+  if (!response.ok) {
+    throw await problemFrom(response)
+  }
+  return (await response.json()) as Profile
 }
 
 /** Settlement CSV upload: multipart, so it uses fetch directly. */
