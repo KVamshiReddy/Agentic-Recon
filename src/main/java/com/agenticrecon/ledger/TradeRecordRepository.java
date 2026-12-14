@@ -16,6 +16,8 @@ public interface TradeRecordRepository extends JpaRepository<TradeRecord, Long> 
 
     Page<TradeRecord> findByTradeDate(LocalDate tradeDate, Pageable pageable);
 
+    long countByTradeDate(LocalDate tradeDate);
+
     Page<TradeRecord> findByTradeDateAndSymbol(LocalDate tradeDate, String symbol, Pageable pageable);
 
     /**

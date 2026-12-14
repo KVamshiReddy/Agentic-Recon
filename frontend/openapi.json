@@ -1,0 +1,1331 @@
+{
+  "components" : {
+    "schemas" : {
+      "AuditEntryResponse" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "actor" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "detail" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "required" : [ "action", "actor", "createdAt", "detail" ],
+        "type" : "object"
+      },
+      "AutoResolutionResult" : {
+        "properties" : {
+          "autoResolved" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "candidates" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "runId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "autoResolved", "candidates", "runId" ],
+        "type" : "object"
+      },
+      "BreakActionRequest" : {
+        "properties" : {
+          "actor" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "actor", "note" ],
+        "type" : "object"
+      },
+      "BreakResponse" : {
+        "properties" : {
+          "breakId" : {
+            "type" : "string"
+          },
+          "category" : {
+            "enum" : [ "ROUNDING", "TOLERANCE_EXCEEDED", "CRITICAL", "MISSING_SETTLEMENT", "MISSING_INTERNAL" ],
+            "type" : "string"
+          },
+          "detectedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "difference" : {
+            "type" : "string"
+          },
+          "internalPosition" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "resolutionNote" : {
+            "type" : "string"
+          },
+          "resolvedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "runId" : {
+            "type" : "string"
+          },
+          "settlementPosition" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "DETECTED", "UNDER_REVIEW", "ESCALATED", "AUTO_RESOLVED", "CLOSED", "SUPERSEDED" ],
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "breakId", "category", "detectedAt", "difference", "internalPosition", "resolutionNote", "resolvedAt", "runId", "settlementPosition", "status", "symbol", "tradeDate" ],
+        "type" : "object"
+      },
+      "CalendarResponse" : {
+        "properties" : {
+          "currentTradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "holidays" : {
+            "items" : {
+              "format" : "date",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "zone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "currentTradeDate", "holidays", "zone" ],
+        "type" : "object"
+      },
+      "CategoryCount" : {
+        "properties" : {
+          "category" : {
+            "enum" : [ "ROUNDING", "TOLERANCE_EXCEEDED", "CRITICAL", "MISSING_SETTLEMENT", "MISSING_INTERNAL" ],
+            "type" : "string"
+          },
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "category", "count" ],
+        "type" : "object"
+      },
+      "OverviewResponse" : {
+        "properties" : {
+          "latestRun" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/RunResponse"
+            } ],
+            "nullable" : true
+          },
+          "openBreaks" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openBreaksAllDates" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openBreaksByCategory" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CategoryCount"
+            },
+            "type" : "array"
+          },
+          "settlement" : {
+            "$ref" : "#/components/schemas/Settlement"
+          },
+          "settlementDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "trades" : {
+            "$ref" : "#/components/schemas/Trades"
+          }
+        },
+        "required" : [ "latestRun", "openBreaks", "openBreaksAllDates", "openBreaksByCategory", "settlement", "settlementDate", "tradeDate", "trades" ],
+        "type" : "object"
+      },
+      "PageMetadata" : {
+        "properties" : {
+          "number" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "number", "size", "totalElements", "totalPages" ],
+        "type" : "object"
+      },
+      "PagedModelBreakResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BreakResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ],
+        "type" : "object"
+      },
+      "PagedModelRunResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ],
+        "type" : "object"
+      },
+      "PagedModelTradeResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TradeResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ],
+        "type" : "object"
+      },
+      "PositionView" : {
+        "properties" : {
+          "category" : {
+            "enum" : [ "ROUNDING", "TOLERANCE_EXCEEDED", "CRITICAL", "MISSING_SETTLEMENT", "MISSING_INTERNAL" ],
+            "nullable" : true,
+            "type" : "string"
+          },
+          "difference" : {
+            "type" : "string"
+          },
+          "internalPosition" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "matched" : {
+            "type" : "boolean"
+          },
+          "settlementPosition" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "category", "difference", "internalPosition", "matched", "settlementPosition", "symbol" ],
+        "type" : "object"
+      },
+      "RunResponse" : {
+        "properties" : {
+          "autoResolved" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "breaksDetected" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "criticalBreaks" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "durationMs" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "failureReason" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "missingBreaks" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "roundingBreaks" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "runId" : {
+            "type" : "string"
+          },
+          "settlementDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "RUNNING", "COMPLETED", "FAILED" ],
+            "type" : "string"
+          },
+          "superseded" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "symbolsCompared" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "toleranceBreaks" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "autoResolved", "breaksDetected", "completedAt", "criticalBreaks", "durationMs", "failureReason", "missingBreaks", "roundingBreaks", "runId", "settlementDate", "startedAt", "status", "superseded", "symbolsCompared", "toleranceBreaks", "tradeDate" ],
+        "type" : "object"
+      },
+      "Settlement" : {
+        "properties" : {
+          "loaded" : {
+            "type" : "boolean"
+          },
+          "records" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "enum" : [ "SIMULATED", "FILE" ],
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "required" : [ "loaded", "records", "source" ],
+        "type" : "object"
+      },
+      "SettlementRecordResponse" : {
+        "properties" : {
+          "settledShares" : {
+            "type" : "string"
+          },
+          "settlementDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "source" : {
+            "enum" : [ "SIMULATED", "FILE" ],
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "settledShares", "settlementDate", "source", "symbol", "tradeDate" ],
+        "type" : "object"
+      },
+      "SettlementResult" : {
+        "properties" : {
+          "injectedFaults" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "recordsWritten" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "replaced" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "settlementDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "source" : {
+            "enum" : [ "SIMULATED", "FILE" ],
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "injectedFaults", "recordsWritten", "replaced", "settlementDate", "source", "tradeDate" ],
+        "type" : "object"
+      },
+      "SimulationResult" : {
+        "properties" : {
+          "duplicates" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "recorded" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requested" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "duplicates", "recorded", "requested", "tradeDate" ],
+        "type" : "object"
+      },
+      "TradeIngestResponse" : {
+        "properties" : {
+          "fillId" : {
+            "type" : "string"
+          },
+          "result" : {
+            "enum" : [ "RECORDED", "DUPLICATE" ],
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fillId", "result", "tradeDate" ],
+        "type" : "object"
+      },
+      "TradeRequest" : {
+        "properties" : {
+          "fillId" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "notional" : {
+            "type" : "number"
+          },
+          "price" : {
+            "type" : "number"
+          },
+          "shares" : {
+            "type" : "number"
+          },
+          "symbol" : {
+            "minLength" : 1,
+            "pattern" : "^[A-Z][A-Z0-9.]{0,19}$",
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "userId" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "fillId", "notional", "price", "shares", "symbol", "tradeDate", "userId" ],
+        "type" : "object"
+      },
+      "TradeResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "fillId" : {
+            "type" : "string"
+          },
+          "notional" : {
+            "type" : "string"
+          },
+          "price" : {
+            "type" : "string"
+          },
+          "shares" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "fillId", "notional", "price", "shares", "symbol", "tradeDate", "userId" ],
+        "type" : "object"
+      },
+      "Trades" : {
+        "properties" : {
+          "fills" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "symbols" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "fills", "symbols" ],
+        "type" : "object"
+      }
+    }
+  },
+  "info" : {
+    "description" : "Fractional-share reconciliation: ledger (8dp) vs T+1 settlement (2dp).",
+    "title" : "Agentic Recon API",
+    "version" : "v1"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/api/breaks" : {
+      "get" : {
+        "operationId" : "search",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "DETECTED", "UNDER_REVIEW", "ESCALATED", "AUTO_RESOLVED", "CLOSED", "SUPERSEDED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "open",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "ROUNDING", "TOLERANCE_EXCEEDED", "CRITICAL", "MISSING_SETTLEMENT", "MISSING_INTERNAL" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "symbol",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "runId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Zero-based page index (0..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "default" : [ "id,DESC" ],
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelBreakResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}" : {
+      "get" : {
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreakResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}/audit" : {
+      "get" : {
+        "operationId" : "audit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AuditEntryResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}/close" : {
+      "post" : {
+        "operationId" : "close",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BreakActionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreakResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}/escalate" : {
+      "post" : {
+        "operationId" : "escalate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BreakActionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreakResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}/review" : {
+      "post" : {
+        "operationId" : "review",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BreakActionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreakResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/calendar" : {
+      "get" : {
+        "operationId" : "calendar",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CalendarResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "overview-controller" ]
+      }
+    },
+    "/api/overview" : {
+      "get" : {
+        "operationId" : "overview",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OverviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "overview-controller" ]
+      }
+    },
+    "/api/positions" : {
+      "get" : {
+        "operationId" : "positions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PositionView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "position-controller" ]
+      }
+    },
+    "/api/runs" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Zero-based page index (0..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "default" : [ "id,DESC" ],
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "run-controller" ]
+      },
+      "post" : {
+        "operationId" : "run",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "run-controller" ]
+      }
+    },
+    "/api/runs/{runId}" : {
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "runId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "run-controller" ]
+      }
+    },
+    "/api/runs/{runId}/auto-resolve" : {
+      "post" : {
+        "operationId" : "autoResolve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "runId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutoResolutionResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "run-controller" ]
+      }
+    },
+    "/api/settlements" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SettlementRecordResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "settlement-controller" ]
+      }
+    },
+    "/api/settlements/generate" : {
+      "post" : {
+        "operationId" : "generate",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "replace",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "missing",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "phantom",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tolerance",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "critical",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SettlementResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "settlement-controller" ]
+      }
+    },
+    "/api/settlements/upload" : {
+      "post" : {
+        "operationId" : "upload",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "replace",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "actor",
+          "required" : true,
+          "schema" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SettlementResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "settlement-controller" ]
+      }
+    },
+    "/api/trades" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "symbol",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Zero-based page index (0..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "default" : [ "id,DESC" ],
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelTradeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trade-controller" ]
+      },
+      "post" : {
+        "operationId" : "record",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TradeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TradeIngestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trade-controller" ]
+      }
+    },
+    "/api/trades/simulate" : {
+      "post" : {
+        "operationId" : "simulate",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "count",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "maximum" : 10000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SimulationResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trade-controller" ]
+      }
+    }
+  }
+}

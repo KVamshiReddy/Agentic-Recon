@@ -1,5 +1,7 @@
 package com.agenticrecon.reconciliation;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -8,18 +10,18 @@ public record RunResponse(
         LocalDate tradeDate,
         LocalDate settlementDate,
         RunStatus status,
-        Integer symbolsCompared,
-        Integer breaksDetected,
-        Integer roundingBreaks,
-        Integer toleranceBreaks,
-        Integer criticalBreaks,
-        Integer missingBreaks,
-        Integer autoResolved,
-        Integer superseded,
+        @Schema(nullable = true) Integer symbolsCompared,
+        @Schema(nullable = true) Integer breaksDetected,
+        @Schema(nullable = true) Integer roundingBreaks,
+        @Schema(nullable = true) Integer toleranceBreaks,
+        @Schema(nullable = true) Integer criticalBreaks,
+        @Schema(nullable = true) Integer missingBreaks,
+        @Schema(nullable = true) Integer autoResolved,
+        @Schema(nullable = true) Integer superseded,
         LocalDateTime startedAt,
-        LocalDateTime completedAt,
-        Long durationMs,
-        String failureReason
+        @Schema(nullable = true) LocalDateTime completedAt,
+        @Schema(nullable = true) Long durationMs,
+        @Schema(nullable = true) String failureReason
 ) {
 
     public static RunResponse from(ReconciliationRun r) {

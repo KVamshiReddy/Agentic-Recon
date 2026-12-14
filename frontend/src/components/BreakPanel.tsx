@@ -1,0 +1,221 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import * as Dialog from '@radix-ui/react-dialog'
+import { CircleArrowUp, CircleCheckBig, Copy, Eye, X } from 'lucide-react'
+import { toast } from 'sonner'
+import type { AuditEntry, Break, BreakStatus } from '../api/client'
+import { useAudit, useBreak, useBreakAction, type BreakAction } from '../api/hooks'
+import { CATEGORY_HELP, STATUS_LABEL, canMoveTo, isOpen } from '../lib/breaks'
+import { longDate } from '../lib/calendar'
+import { dateTime } from '../lib/format'
+import { useSession } from '../state/session'
+import { CategoryBadge, StatusBadge } from './badges'
+import { DifferenceFigure, DroppedDigitsKey, LedgerFigure, SettledFigure } from './figures'
+import { Button, ErrorBox, Field, Spinner, clsx } from './ui'
+
+/** Side sheet with a break's figures, the operator actions and its audit trail. */
+export function BreakPanel({ breakId, onClose }: { breakId: string | null; onClose: () => void }) {
+  const brk = useBreak(breakId)
+  return (
+    <Dialog.Root open={!!breakId} onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/30" />
+        <Dialog.Content
+          className="sheet-in fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col border-l border-line bg-surface shadow-2xl focus:outline-none"
+          aria-describedby={undefined}
+        >
+          <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+            <div className="min-w-0">
+              <Dialog.Title className="text-lg font-semibold">
+                {brk.data ? `${brk.data.symbol} break` : 'Break'}
+              </Dialog.Title>
+              {breakId && <BreakIdLine breakId={breakId} />}
+            </div>
+            <Dialog.Close asChild>
+              <Button size="sm" variant="ghost" aria-label="Close panel" icon={<X className="size-4" />} />
+            </Dialog.Close>
+          </div>
+          <div className="flex-1 overflow-y-auto px-6 py-5">
+            {brk.isPending && <Spinner />}
+            {brk.error && <ErrorBox error={brk.error} onRetry={() => void brk.refetch()} />}
+            {brk.data && <BreakBody brk={brk.data} />}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+function BreakIdLine({ breakId }: { breakId: string }) {
+  return (
+    <button
+      type="button"
+      className="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-ink-2 hover:text-ink"
+      onClick={() => {
+        void navigator.clipboard?.writeText(breakId)
+        toast('Break ID copied')
+      }}
+      title="Copy break ID"
+    >
+      {breakId}
+      <Copy className="size-3" aria-hidden />
+    </button>
+  )
+}
+
+function BreakBody({ brk }: { brk: Break }) {
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <CategoryBadge category={brk.category} />
+        <StatusBadge status={brk.status} />
+      </div>
+      <p className="text-sm text-ink-2">{CATEGORY_HELP[brk.category]}</p>
+
+      <dl className="divide-y divide-line rounded-lg border border-line">
+        <Row label="Ledger (8dp)">
+          <LedgerFigure value={brk.internalPosition} />
+        </Row>
+        <Row label="Settled (2dp)">
+          <SettledFigure value={brk.settlementPosition} />
+        </Row>
+        <Row label="Difference" strong>
+          <DifferenceFigure value={brk.difference} />
+        </Row>
+      </dl>
+      {brk.internalPosition && <DroppedDigitsKey />}
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+        <Meta label="Trade date">{longDate(brk.tradeDate)}</Meta>
+        <Meta label="Run">
+          <Link to={`/runs/${brk.runId}`} className="font-mono text-xs text-accent-text hover:underline">
+            {brk.runId}
+          </Link>
+        </Meta>
+        <Meta label="Detected">{dateTime(brk.detectedAt)}</Meta>
+        <Meta label="Resolved">{dateTime(brk.resolvedAt)}</Meta>
+      </dl>
+
+      {isOpen(brk.status) ? (
+        <ActionForm brk={brk} />
+      ) : (
+        <div className="rounded-lg bg-wash px-4 py-3 text-sm">
+          <div className="font-medium">{STATUS_LABEL[brk.status]}</div>
+          {brk.resolutionNote && <div className="mt-1 text-ink-2">{brk.resolutionNote}</div>}
+        </div>
+      )}
+
+      <AuditTrail breakId={brk.breakId} />
+    </div>
+  )
+}
+
+function Row({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-4 px-4 py-2.5">
+      <dt className={clsx('text-sm', strong ? 'font-medium' : 'text-ink-2')}>{label}</dt>
+      <dd className="text-right text-[15px]">{children}</dd>
+    </div>
+  )
+}
+
+function Meta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-ink-2">{label}</dt>
+      <dd className="mt-0.5">{children}</dd>
+    </div>
+  )
+}
+
+const ACTIONS: { action: BreakAction; target: BreakStatus; label: string; icon: typeof Eye; variant: 'primary' | 'secondary' }[] = [
+  { action: 'review', target: 'UNDER_REVIEW', label: 'Start review', icon: Eye, variant: 'secondary' },
+  { action: 'escalate', target: 'ESCALATED', label: 'Escalate', icon: CircleArrowUp, variant: 'secondary' },
+  { action: 'close', target: 'CLOSED', label: 'Close break', icon: CircleCheckBig, variant: 'primary' },
+]
+
+function ActionForm({ brk }: { brk: Break }) {
+  const { actor } = useSession()
+  const [note, setNote] = useState('')
+  const [pending, setPending] = useState<BreakAction | null>(null)
+  const mutation = useBreakAction()
+
+  useEffect(() => setNote(''), [brk.breakId, brk.status])
+
+  const run = (action: BreakAction) => {
+    setPending(action)
+    mutation.mutate(
+      { breakId: brk.breakId, action, actor, note: note.trim() },
+      { onSettled: () => setPending(null) },
+    )
+  }
+
+  const noteMissing = note.trim().length === 0
+  return (
+    <div className="space-y-3 rounded-lg border border-line p-4">
+      <div className="text-sm font-medium">Take action</div>
+      <Field label="Note" hint={`Required. Recorded in the audit log as ${actor}.`}>
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={2000}
+          rows={3}
+          placeholder="What did you find, or why are you escalating?"
+          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm placeholder:text-ink-2"
+        />
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        {ACTIONS.filter((a) => canMoveTo(brk.status, a.target)).map((a) => (
+          <Button
+            key={a.action}
+            variant={a.variant}
+            icon={<a.icon className="size-4" aria-hidden />}
+            busy={pending === a.action}
+            disabled={noteMissing || (pending !== null && pending !== a.action)}
+            onClick={() => run(a.action)}
+          >
+            {a.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function AuditTrail({ breakId }: { breakId: string }) {
+  const audit = useAudit(breakId)
+  return (
+    <div>
+      <h3 className="mb-3 text-sm font-semibold">Audit trail</h3>
+      {audit.isPending && <Spinner />}
+      {audit.error && <ErrorBox error={audit.error} />}
+      {audit.data && audit.data.length === 0 && <p className="text-sm text-ink-2">No entries yet.</p>}
+      {audit.data && audit.data.length > 0 && (
+        <ol className="relative space-y-4 border-l border-line pl-5">
+          {audit.data.map((e, i) => (
+            <AuditItem key={i} entry={e} />
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
+function AuditItem({ entry }: { entry: AuditEntry }) {
+  return (
+    <li className="relative">
+      <span className="absolute top-1.5 -left-[25px] size-2 rounded-full bg-axis ring-2 ring-surface" aria-hidden />
+      <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+        <span className="font-medium">{humanise(entry.action)}</span>
+        <span className="text-ink-2">by {entry.actor}</span>
+        <span className="num ml-auto text-xs text-ink-2">{dateTime(entry.createdAt)}</span>
+      </div>
+      {entry.detail && <p className="mt-0.5 text-sm break-words text-ink-2">{entry.detail}</p>}
+    </li>
+  )
+}
+
+function humanise(action: string): string {
+  const s = action.replace(/_/g, ' ').toLowerCase()
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}

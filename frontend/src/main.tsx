@@ -1,0 +1,57 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Route, Routes } from 'react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Toaster } from 'sonner'
+import { ApiError } from './api/client'
+import { Layout } from './components/Layout'
+import { SessionProvider, useSession } from './state/session'
+import { OverviewPage } from './pages/Overview'
+import { PositionsPage } from './pages/Positions'
+import { BreaksPage } from './pages/Breaks'
+import { RunsPage } from './pages/Runs'
+import { RunDetailPage } from './pages/RunDetail'
+import { SettlementPage } from './pages/Settlement'
+import { TradesPage } from './pages/Trades'
+import { NotFoundPage } from './pages/NotFound'
+import './index.css'
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      refetchOnWindowFocus: true,
+      // Retry only when the backend could not be reached; a 4xx will not fix itself.
+      retry: (failures, error) => error instanceof ApiError && error.status === 0 && failures < 2,
+    },
+  },
+})
+
+function ThemedToaster() {
+  const { theme } = useSession()
+  return <Toaster position="bottom-right" theme={theme} closeButton />
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <SessionProvider>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<OverviewPage />} />
+              <Route path="positions" element={<PositionsPage />} />
+              <Route path="breaks" element={<BreaksPage />} />
+              <Route path="runs" element={<RunsPage />} />
+              <Route path="runs/:runId" element={<RunDetailPage />} />
+              <Route path="settlement" element={<SettlementPage />} />
+              <Route path="trades" element={<TradesPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+          <ThemedToaster />
+        </SessionProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
+  </StrictMode>,
+)

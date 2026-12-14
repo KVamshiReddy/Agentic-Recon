@@ -1,6 +1,7 @@
 package com.agenticrecon.breaks;
 
 import com.agenticrecon.common.Decimals;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -11,13 +12,13 @@ public record BreakResponse(
         String runId,
         LocalDate tradeDate,
         String symbol,
-        String internalPosition,
-        String settlementPosition,
+        @Schema(nullable = true) String internalPosition,
+        @Schema(nullable = true) String settlementPosition,
         String difference,
         BreakCategory category,
         BreakStatus status,
         LocalDateTime detectedAt,
-        LocalDateTime resolvedAt,
+        @Schema(nullable = true) LocalDateTime resolvedAt,
         String resolutionNote
 ) {
 

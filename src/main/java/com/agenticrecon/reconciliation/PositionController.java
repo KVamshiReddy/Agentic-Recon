@@ -1,5 +1,7 @@
 package com.agenticrecon.reconciliation;
 
+import com.agenticrecon.breaks.BreakCategory;
+import com.agenticrecon.breaks.BreakClassifier;
 import com.agenticrecon.common.Decimals;
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.ledger.SymbolPosition;
@@ -33,6 +35,7 @@ public class PositionController {
     private final TradeRecordRepository tradeRecordRepository;
     private final SettlementRecordRepository settlementRecordRepository;
     private final TradingCalendar calendar;
+    private final BreakClassifier classifier;
 
     @GetMapping
     @Transactional(readOnly = true)
@@ -54,8 +57,11 @@ public class PositionController {
             BigDecimal difference = Decimals.toLedgerScale(internal == null ? BigDecimal.ZERO : internal)
                     .subtract(Decimals.toLedgerScale(settlement == null ? BigDecimal.ZERO : settlement));
             boolean matched = internal != null && settlement != null && difference.signum() == 0;
+            BreakCategory category = classifier.classify(internal, settlement)
+                    .map(BreakClassifier.Classification::category)
+                    .orElse(null);
             return new PositionView(symbol, Decimals.plain(internal), Decimals.plain(settlement),
-                    difference.toPlainString(), matched);
+                    difference.toPlainString(), matched, category);
         }).toList();
     }
 

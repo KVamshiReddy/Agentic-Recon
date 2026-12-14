@@ -1,0 +1,126 @@
+import { useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { Shuffle } from 'lucide-react'
+import { useSimulateTrades, useTrades } from '../api/hooks'
+import { Button, Card, Empty, ErrorBox, Field, Input, PageHeader, Pager, Spinner, Table, Td, Th } from '../components/ui'
+import { LedgerFigure } from '../components/figures'
+import { longDate } from '../lib/calendar'
+import { dateTime, count } from '../lib/format'
+import { group } from '../lib/decimal'
+import { useSession } from '../state/session'
+
+export function TradesPage() {
+  const { tradeDate } = useSession()
+  const [params, setParams] = useSearchParams()
+  const symbol = params.get('symbol') ?? ''
+  const page = Math.max(0, Number(params.get('page') ?? 0) || 0)
+  const trades = useTrades(tradeDate, symbol.trim().toUpperCase(), page, 50)
+  const simulate = useSimulateTrades()
+  const [n, setN] = useState(100)
+  const nValid = Number.isInteger(n) && n >= 1 && n <= 10000
+
+  const set = (k: string, v: string) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set(k, v)
+    else next.delete(k)
+    if (k !== 'page') next.delete('page')
+    setParams(next, { replace: true })
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Trades"
+        subtitle={tradeDate && `Fills in the internal ledger for ${longDate(tradeDate)}, at 8 decimal places. Duplicate fill IDs are ignored.`}
+      />
+      <div className="space-y-6">
+        <Card
+          title={<span className="flex items-center gap-2"><Shuffle className="size-4 text-ink-2" aria-hidden /> Simulate fills</span>}
+          subtitle="Random fractional buys across ten symbols. In production these would arrive from the order system."
+        >
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-40">
+              <Field label="How many">
+                <Input
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={Number.isNaN(n) ? '' : n}
+                  onChange={(e) => setN(e.target.valueAsNumber)}
+                  aria-invalid={!nValid}
+                />
+              </Field>
+            </div>
+            <Button
+              variant="primary"
+              busy={simulate.isPending}
+              disabled={!tradeDate || !nValid}
+              onClick={() => tradeDate && simulate.mutate({ tradeDate, count: n })}
+            >
+              Simulate
+            </Button>
+          </div>
+        </Card>
+
+        <Card
+          bodyClassName="p-0"
+          title="Ledger fills"
+          subtitle={trades.data ? `${count(trades.data.page.totalElements)} fills` : undefined}
+          actions={
+            <Input
+              className="h-8 w-36"
+              placeholder="Filter symbol"
+              aria-label="Filter by symbol"
+              value={symbol}
+              spellCheck={false}
+              onChange={(e) => set('symbol', e.target.value.toUpperCase())}
+            />
+          }
+        >
+          {trades.isPending && <Spinner />}
+          {trades.error && (
+            <div className="p-4">
+              <ErrorBox error={trades.error} />
+            </div>
+          )}
+          {trades.data && trades.data.content.length === 0 && (
+            <Empty title={symbol ? `No ${symbol} fills on this date` : 'No fills on this date'}>
+              {symbol ? null : 'Simulate some above to get started.'}
+            </Empty>
+          )}
+          {trades.data && trades.data.content.length > 0 && (
+            <>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Fill</Th>
+                    <Th>Symbol</Th>
+                    <Th align="right">Shares (8dp)</Th>
+                    <Th align="right">Price</Th>
+                    <Th align="right">Notional</Th>
+                    <Th>Account</Th>
+                    <Th>Recorded</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trades.data.content.map((t) => (
+                    <tr key={t.fillId} className="hover:bg-wash">
+                      <Td className="font-mono text-xs text-ink-2">{t.fillId}</Td>
+                      <Td className="font-medium">{t.symbol}</Td>
+                      <Td align="right"><LedgerFigure value={t.shares} /></Td>
+                      <Td align="right" numeric>{group(t.price)}</Td>
+                      <Td align="right" numeric>{group(t.notional)}</Td>
+                      <Td className="font-mono text-xs text-ink-2">{t.userId}</Td>
+                      <Td className="num text-ink-2">{dateTime(t.createdAt)}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+              <Pager page={trades.data.page} onPage={(p) => set('page', p ? String(p) : '')} />
+            </>
+          )}
+        </Card>
+      </div>
+    </>
+  )
+}

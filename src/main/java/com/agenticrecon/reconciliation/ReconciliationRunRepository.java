@@ -16,4 +16,6 @@ public interface ReconciliationRunRepository extends JpaRepository<Reconciliatio
 
     List<ReconciliationRun> findByStatus(RunStatus status);
 
+    Optional<ReconciliationRun> findFirstByTradeDateOrderByIdDesc(LocalDate tradeDate);
+
 }

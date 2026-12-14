@@ -36,6 +36,13 @@ spring:
       pageable:
         max-page-size: 200
 
+springdoc:
+  # OpenAPI 3.0 so nullable fields are published as "nullable: true", which the
+  # frontend's type generator turns into "| null".
+  api-docs:
+    version: openapi_3_0
+  default-produces-media-type: application/json
+
 server:
   port: 8080
   # Listen on this machine only. The API has no authentication, so it must not

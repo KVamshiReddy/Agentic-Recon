@@ -82,7 +82,11 @@ class ReconciliationApiTest extends ApiTestSupport {
 
         mvc.perform(get("/api/positions?tradeDate=" + date))
                 .andExpect(jsonPath("$", hasSize(6)))
-                .andExpect(jsonPath("$[?(@.symbol=='NVDA')].difference").value(contains("0.00333333")));
+                .andExpect(jsonPath("$[?(@.symbol=='NVDA')].difference").value(contains("0.00333333")))
+                .andExpect(jsonPath("$[?(@.symbol=='NVDA')].category").value(contains("ROUNDING")))
+                .andExpect(jsonPath("$[?(@.symbol=='AMZN')].category").value(contains("TOLERANCE_EXCEEDED")))
+                .andExpect(jsonPath("$[?(@.symbol=='MSFT')].category").value(contains("CRITICAL")))
+                .andExpect(jsonPath("$[?(@.symbol=='ADBE')].category").value(contains("MISSING_INTERNAL")));
     }
 
     @Test
@@ -259,6 +263,48 @@ class ReconciliationApiTest extends ApiTestSupport {
         ReconciliationRun run = runRepository.findByRunId("RUN-interrupted").orElseThrow();
         assertThat(run.getStatus()).isEqualTo(RunStatus.FAILED);
         assertThat(run.getFailureReason()).startsWith("Interrupted");
+    }
+
+    @Test
+    void overviewSummarisesATradeDate() throws Exception {
+        String date = "2026-11-17";
+        mvc.perform(get("/api/overview?tradeDate=" + date))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trades.fills").value(0))
+                .andExpect(jsonPath("$.settlement.loaded").value(false))
+                .andExpect(jsonPath("$.latestRun").doesNotExist())
+                .andExpect(jsonPath("$.openBreaksByCategory", hasSize(5)));
+
+        trade(date, "AAPL", "1.00000000");
+        trade(date, "MSFT", "2.00000000");
+        generateSettlement(date, "critical=1&phantom=1");
+        String runId = runReconciliation(date);
+
+        mvc.perform(get("/api/overview?tradeDate=" + date))
+                .andExpect(jsonPath("$.settlementDate").value("2026-11-18"))
+                .andExpect(jsonPath("$.trades.fills").value(2))
+                .andExpect(jsonPath("$.trades.symbols").value(2))
+                .andExpect(jsonPath("$.settlement.loaded").value(true))
+                .andExpect(jsonPath("$.settlement.source").value("SIMULATED"))
+                .andExpect(jsonPath("$.latestRun.runId").value(runId))
+                .andExpect(jsonPath("$.openBreaks").value(2))
+                .andExpect(jsonPath("$.openBreaksByCategory[?(@.category=='CRITICAL')].count").value(contains(1)))
+                .andExpect(jsonPath("$.openBreaksByCategory[?(@.category=='MISSING_INTERNAL')].count").value(contains(1)));
+    }
+
+    @Test
+    void calendarListsHolidays() throws Exception {
+        mvc.perform(get("/api/calendar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.zone").value("America/New_York"))
+                .andExpect(jsonPath("$.holidays", hasItem("2026-12-25")));
+    }
+
+    @Test
+    void unknownApiPathIsAProblemResponseNotTheApp() throws Exception {
+        mvc.perform(get("/api/does-not-exist"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
     }
 
 }

@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# Generated from openapi.json on every build
+src/api/schema.d.ts

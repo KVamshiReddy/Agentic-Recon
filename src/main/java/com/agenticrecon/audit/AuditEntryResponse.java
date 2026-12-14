@@ -1,11 +1,13 @@
 package com.agenticrecon.audit;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.time.LocalDateTime;
 
 public record AuditEntryResponse(
         String action,
         String actor,
-        String detail,
+        @Schema(nullable = true) String detail,
         LocalDateTime createdAt
 ) {
 

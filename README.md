@@ -3,6 +3,7 @@
 A reconciliation engine for fractional-share trading. It compares an 8-decimal internal ledger against a 2-decimal T+1 settlement file, sorts every discrepancy by severity, resolves the provably harmless ones, and leaves an audit trail for the rest. It is the base layer for an agentic resolution stack.
 
 **Stack:** Java 21 · Spring Boot 3.5 · Spring Data JPA · Flyway · H2 (embedded) · Bean Validation · springdoc-openapi · JUnit 5
+**Frontend:** React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS · types generated from the OpenAPI spec
 
 Runs with **only Java 21 installed**: no Docker, no database server, no external services.
 
@@ -20,11 +21,14 @@ Across many fills those deltas have to be detected, classified, auto-resolved wh
 
 ```bash
 ./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-./mvnw test                     # 42 unit and API tests, in-memory database
+./mvnw test                     # 46 backend + 15 frontend tests, in-memory database
 ```
+
+Then open **http://localhost:8080**. The first build downloads Node into `target/` (cached in `~/.m2` afterwards) to build the UI; you don't need Node installed. For a backend-only build, add `-Dskip.npm -Dskip.installnodenpm`.
 
 | | |
 |---|---|
+| Dashboard | http://localhost:8080 |
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | H2 console | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/agentic_recon`, user `sa`, empty password) |
 
@@ -110,6 +114,27 @@ any open status ──► SUPERSEDED                     (a newer run for the sa
 
 ---
 
+## Frontend
+
+The dashboard in `frontend/` is bundled into the jar, so the app serves it at `/`. It's aimed at an operations user:
+
+| Screen | What it does |
+|---|---|
+| **Overview** | Status of the day's three steps (trades → settlement → reconciliation), the latest run, open breaks by category, and a **one-click demo** that simulates fills, injects chosen faults and reconciles |
+| **Positions** | Every symbol's 8dp ledger position next to its 2dp settled position, with the digits settlement drops highlighted and each difference classified |
+| **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked |
+| **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks |
+| **Settlement** | Generate settlement with fault injection, or drag and drop a CSV; invalid lines are reported by line number |
+| **Trades** | Simulate fills and browse the ledger |
+
+The trade date and operator name in the top bar apply to every screen; the operator name is what the audit log records. There are light and dark themes.
+
+**Developing the UI:** run the backend (`./mvnw spring-boot:run`), then in `frontend/` run `npm install` and `npm run dev` and open http://localhost:5173. Vite forwards `/api` to port 8080.
+
+**API contract:** `frontend/openapi.json` is a snapshot of the backend's OpenAPI spec, and the TypeScript types are generated from it on every build. `OpenApiSnapshotTest` checks the snapshot against the live API. If you change an endpoint or a response, that test rewrites the file and fails once; build again and the TypeScript compiler points at every screen the change affects.
+
+---
+
 ## Design decisions
 
 | Decision | Why |
@@ -154,6 +179,8 @@ GET  /api/settlements?tradeDate=
 **Positions** (ledger vs settlement side by side, no run created)
 ```
 GET  /api/positions?tradeDate=
+GET  /api/overview?tradeDate=                        dashboard summary for one trade date
+GET  /api/calendar                                    current trade date, zone, holidays
 ```
 
 **Runs**
@@ -224,9 +251,11 @@ src/main/java/com/agenticrecon/
 ├── breaks/          Break, BreakStatus (state machine), BreakCategory, BreakClassifier,
 │                    BreakService, BreakController, BreakFilter, request/response types
 ├── common/          TradingCalendar (T+1), Decimals, error/ (exceptions, GlobalExceptionHandler)
-├── config/          ReconciliationProperties (validated), TimeConfig (Clock)
+├── config/          ReconciliationProperties (validated), TimeConfig (Clock),
+│                    OpenApiConfig, SpaConfig (serves the UI, deep links)
 ├── ingest/          TradeController, TradeSimulator, request/response types
 ├── ledger/          TradeEvent, TradeRecord, LedgerService, TradeRecordRepository
+├── overview/        OverviewController (/api/overview, /api/calendar)
 ├── reconciliation/  ReconciliationService, ReconciliationWorker, ReconciliationRunService,
 │                    RunController, PositionController, run types
 └── settlement/      SettlementService (generate + faults, upload), SettlementCsvParser,
@@ -241,5 +270,13 @@ src/test/java/com/agenticrecon/
 ├── common/          TradingCalendarTest
 ├── settlement/      SettlementCsvParserTest
 ├── ReconciliationApiTest     end to end through the HTTP API
-└── RunFailureTest            failed runs are recorded and leave nothing behind
+├── RunFailureTest            failed runs are recorded and leave nothing behind
+└── OpenApiSnapshotTest       keeps frontend/openapi.json in step with the API
+
+frontend/
+├── openapi.json     API contract snapshot (types are generated from it)
+├── src/api/         typed client, React Query hooks
+├── src/components/  layout, tables, charts, break panel, badges
+├── src/pages/       Overview, Positions, Breaks, Runs, RunDetail, Settlement, Trades
+└── src/lib/         decimal, calendar and break-state helpers (with tests)
 ```
