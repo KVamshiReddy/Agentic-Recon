@@ -21,7 +21,7 @@ Across many fills those deltas have to be detected, classified, auto-resolved wh
 
 ```bash
 ./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-./mvnw test                     # 46 backend + 15 frontend tests, in-memory database
+./mvnw test                     # 56 backend + 27 frontend tests, in-memory database
 ```
 
 Then open **http://localhost:8080**. The first build downloads Node into `target/` (cached in `~/.m2` afterwards) to build the UI; you don't need Node installed. For a backend-only build, add `-Dskip.npm -Dskip.installnodenpm`.
@@ -39,10 +39,10 @@ The database lives in `./data/`. Delete that folder to start from empty. The ser
 ```bash
 D=2026-12-10   # any business day
 
-# 1. Trades: 200 random fills, recorded in the ledger at 8dp
+# 1. Trades: 200 random fills, recorded at the ledger precision (8dp by default)
 curl -X POST "localhost:8080/api/trades/simulate?count=200&tradeDate=$D"
 
-# 2. Settlement: the clearing house view at 2dp, settling T+1.
+# 2. Settlement: the clearing house view (2dp by default), settling T+1.
 #    The fault parameters inject discrepancies so every break category appears.
 curl -X POST "localhost:8080/api/settlements/generate?tradeDate=$D&missing=1&phantom=1&tolerance=1&critical=1"
 
