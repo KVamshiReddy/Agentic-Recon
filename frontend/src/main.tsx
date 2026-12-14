@@ -6,6 +6,8 @@ import { Toaster } from 'sonner'
 import { ApiError } from './api/client'
 import { Layout } from './components/Layout'
 import { SessionProvider, useSession } from './state/session'
+import { AuthProvider } from './state/auth'
+import { AuthGate } from './components/AuthGate'
 import { DashboardPage } from './pages/Dashboard'
 import { HomePage } from './pages/Home'
 import { TourPage } from './pages/Tour'
@@ -16,6 +18,7 @@ import { RunDetailPage } from './pages/RunDetail'
 import { SettlementPage } from './pages/Settlement'
 import { TradesPage } from './pages/Trades'
 import { ProfilePage } from './pages/Profile'
+import { LoginPage } from './pages/Login'
 import { NotFoundPage } from './pages/NotFound'
 import './index.css'
 
@@ -39,24 +42,27 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <SessionProvider>
-          <Routes>
-            <Route index element={<HomePage />} />
-            <Route element={<Layout />}>
-              <Route path="dashboard" element={<DashboardPage />} />
-              <Route path="tour" element={<TourPage />} />
-              <Route path="positions" element={<PositionsPage />} />
-              <Route path="breaks" element={<BreaksPage />} />
-              <Route path="runs" element={<RunsPage />} />
-              <Route path="runs/:runId" element={<RunDetailPage />} />
-              <Route path="settlement" element={<SettlementPage />} />
-              <Route path="trades" element={<TradesPage />} />
-              <Route path="profile" element={<ProfilePage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
-          <ThemedToaster />
-        </SessionProvider>
+        <AuthProvider>
+          <SessionProvider>
+            <Routes>
+              <Route path="login" element={<LoginPage />} />
+              <Route index element={<AuthGate><HomePage /></AuthGate>} />
+              <Route element={<AuthGate><Layout /></AuthGate>}>
+                <Route path="dashboard" element={<DashboardPage />} />
+                <Route path="tour" element={<TourPage />} />
+                <Route path="positions" element={<PositionsPage />} />
+                <Route path="breaks" element={<BreaksPage />} />
+                <Route path="runs" element={<RunsPage />} />
+                <Route path="runs/:runId" element={<RunDetailPage />} />
+                <Route path="settlement" element={<SettlementPage />} />
+                <Route path="trades" element={<TradesPage />} />
+                <Route path="profile" element={<ProfilePage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Route>
+            </Routes>
+            <ThemedToaster />
+          </SessionProvider>
+        </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

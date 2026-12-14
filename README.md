@@ -21,7 +21,7 @@ Across many fills those deltas have to be detected, classified, auto-resolved wh
 
 ```bash
 ./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-./mvnw test                     # 56 backend + 27 frontend tests, in-memory database
+./mvnw test                     # 56 backend + 33 frontend tests, in-memory database
 ```
 
 Then open **http://localhost:8080**. The first build downloads Node into `target/` (cached in `~/.m2` afterwards) to build the UI; you don't need Node installed. For a backend-only build, add `-Dskip.npm -Dskip.installnodenpm`.
@@ -128,6 +128,7 @@ The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV; invalid lines are reported by line number |
 | **Trades** | Simulate fills and browse the ledger |
+| **Sign in** (`/login`) | Appears once the backend provides `/api/auth/*` (see `frontend/AUTH.md`); until then the app runs without accounts |
 | **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history |
 
 Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date and your name in the top bar apply to every screen; your name is what the audit trail records. There are light and dark themes.
@@ -260,7 +261,7 @@ These are deliberately left to build by hand, as learning projects. The code has
 - **Agentic tool calling:** an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. The audit log's `actor` field already records who acted.
 - **Frontend:** an operations view over open breaks.
 - **PostgreSQL profile:** production database with `trade_date` partitioning.
-- **Authentication:** needed before the API listens on anything other than localhost.
+- **Authentication and multi-tenancy:** needed before the API listens on anything other than localhost. The UI side is done (login screen, signed-in user, CSRF, 401 handling); see [`frontend/AUTH.md`](frontend/AUTH.md) for the endpoints the backend must provide and how to try the screens with a mock.
 
 ---
 

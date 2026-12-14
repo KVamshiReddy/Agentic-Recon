@@ -42,20 +42,62 @@ export class ApiError extends Error {
   }
 }
 
-const UNREACHABLE = 'Cannot reach the backend. Is the Spring Boot app running on port 8080?'
+export const UNREACHABLE = 'Cannot reach the backend. Is the Spring Boot app running on port 8080?'
+
+/** Fired on `window` when the backend answers 401: the sign-in has expired or is missing. */
+export const AUTH_REQUIRED_EVENT = 'auth:required'
+
+/**
+ * The value of the XSRF-TOKEN cookie, if the backend set one. Spring
+ * Security's CookieCsrfTokenRepository sets it; the token must be sent back
+ * in the X-XSRF-TOKEN header on every request that changes something.
+ */
+export function csrfToken(cookies: string): string | null {
+  const parts = cookies.split(';')
+  for (const part of parts) {
+    const trimmed = part.trim()
+    if (trimmed.startsWith('XSRF-TOKEN=')) {
+      return decodeURIComponent(trimmed.substring('XSRF-TOKEN='.length))
+    }
+  }
+  return null
+}
+
+/**
+ * Every call to the backend goes through here. It sends the session cookie,
+ * adds the CSRF header to writes, reports an unreachable backend as an
+ * ApiError with status 0, and announces a 401 so the app can show sign-in.
+ */
+export async function apiFetch(request: Request): Promise<Response> {
+  const headers = new Headers(request.headers)
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    const token = csrfToken(document.cookie)
+    if (token) headers.set('X-XSRF-TOKEN', token)
+  }
+  const withHeaders = new Request(request, { headers, credentials: 'same-origin' })
+
+  let response: Response
+  try {
+    response = await fetch(withHeaders)
+  } catch {
+    throw new ApiError(0, UNREACHABLE)
+  }
+
+  // The auth endpoints answer 401 as part of their normal job; everything
+  // else answering 401 means the user needs to sign in (again).
+  const isAuthCall = new URL(request.url, location.origin).pathname.startsWith('/api/auth/')
+  if (response.status === 401 && !isAuthCall) {
+    window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+  }
+  return response
+}
 
 export const api = createClient<paths>({
   baseUrl: '',
-  fetch: async (request: Request) => {
-    try {
-      return await fetch(request)
-    } catch {
-      throw new ApiError(0, UNREACHABLE)
-    }
-  },
+  fetch: apiFetch,
 })
 
-async function problemFrom(response: Response, body?: unknown): Promise<ApiError> {
+export async function problemFrom(response: Response, body?: unknown): Promise<ApiError> {
   let problem = body
   if (problem === undefined) {
     try {
@@ -129,16 +171,13 @@ export async function updateProfile(form: ProfileForm): Promise<Profile> {
     `"actor":${JSON.stringify(form.actor)}` +
     '}'
 
-  let response: Response
-  try {
-    response = await fetch('/api/profile', {
+  const response = await apiFetch(
+    new Request(`${location.origin}/api/profile`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body,
-    })
-  } catch {
-    throw new ApiError(0, UNREACHABLE)
-  }
+    }),
+  )
   if (!response.ok) {
     throw await problemFrom(response)
   }
@@ -159,12 +198,9 @@ export async function uploadSettlement(params: {
     replace: String(params.replace),
     actor: params.actor,
   })
-  let response: Response
-  try {
-    response = await fetch(`/api/settlements/upload?${query}`, { method: 'POST', body: form })
-  } catch {
-    throw new ApiError(0, UNREACHABLE)
-  }
+  const response = await apiFetch(
+    new Request(`${location.origin}/api/settlements/upload?${query}`, { method: 'POST', body: form }),
+  )
   if (!response.ok) {
     throw await problemFrom(response)
   }

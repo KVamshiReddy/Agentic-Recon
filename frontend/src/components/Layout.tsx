@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import {
   BookOpen,
   CalendarDays,
@@ -8,6 +8,7 @@ import {
   Compass,
   Database,
   House,
+  LogOut,
   GitCompareArrows,
   LayoutDashboard,
   ListChecks,
@@ -24,6 +25,7 @@ import {
 import { useOverview, useSettings } from '../api/hooks'
 import { ApiError } from '../api/client'
 import { useSession, type ThemePreference } from '../state/session'
+import { useAuth } from '../state/auth'
 import { longDate, nextBusinessDay } from '../lib/calendar'
 import { count } from '../lib/format'
 import { Button, Segmented, clsx } from './ui'
@@ -72,6 +74,7 @@ const NAV = NAV_GROUPS.flatMap((g) => g.items)
 
 export function Layout() {
   const { tradeDate } = useSession()
+  const { user } = useAuth()
   const overview = useOverview(tradeDate)
   const openAll = overview.data?.openBreaksAllDates
 
@@ -82,7 +85,7 @@ export function Layout() {
           <img src="/favicon.svg" alt="" className="size-7" />
           <div className="leading-tight">
             <div className="text-sm font-semibold">Agentic Recon</div>
-            <div className="text-[11px] text-ink-2">Fractional-share reconciliation</div>
+            <div className="text-[11px] text-ink-2">{user ? user.company.name : 'Fractional-share reconciliation'}</div>
           </div>
         </Link>
         <nav className="flex-1 space-y-5 overflow-y-auto px-3" aria-label="Main">
@@ -181,7 +184,7 @@ export function ThemeToggle() {
 }
 
 function TopBar() {
-  const { tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, setActor } = useSession()
+  const { tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, actorEditable, setActor } = useSession()
   const [draft, setDraft] = useState(tradeDate ?? '')
   const [problem, setProblem] = useState<string | null>(null)
   const [actorDraft, setActorDraft] = useState(actor)
@@ -245,25 +248,60 @@ function TopBar() {
           </>
         ) : null}
       </div>
-      <label className="ml-auto flex items-center gap-2 text-xs text-ink-2">
-        <User className="size-4" aria-hidden />
-        <span className="flex items-center gap-1">
-          Your name <InfoTip text="Recorded in the audit trail for every action you take on a break." />
-        </span>
-        <input
-          value={actorDraft}
-          maxLength={100}
-          onChange={(e) => setActorDraft(e.target.value)}
-          onBlur={() => {
-            const name = actorDraft.trim()
-            if (name) setActor(name)
-            else setActorDraft(actor)
-          }}
-          className="h-8 w-32 rounded-lg border border-line bg-surface px-2 text-sm text-ink"
-          aria-label="Your name"
-        />
-      </label>
+      {actorEditable ? (
+        <label className="ml-auto flex items-center gap-2 text-xs text-ink-2">
+          <User className="size-4" aria-hidden />
+          <span className="flex items-center gap-1">
+            Your name <InfoTip text="Recorded in the audit trail for every action you take on a break." />
+          </span>
+          <input
+            value={actorDraft}
+            maxLength={100}
+            onChange={(e) => setActorDraft(e.target.value)}
+            onBlur={() => {
+              const name = actorDraft.trim()
+              if (name) setActor(name)
+              else setActorDraft(actor)
+            }}
+            className="h-8 w-32 rounded-lg border border-line bg-surface px-2 text-sm text-ink"
+            aria-label="Your name"
+          />
+        </label>
+      ) : (
+        <SignedInUser />
+      )}
     </header>
+  )
+}
+
+/** Who is signed in, for which company, and a way to sign out. */
+function SignedInUser() {
+  const { user, signOut } = useAuth()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  if (!user) return null
+
+  const onSignOut = async () => {
+    setBusy(true)
+    try {
+      await signOut()
+    } finally {
+      setBusy(false)
+      navigate('/login', { replace: true })
+    }
+  }
+
+  return (
+    <div className="ml-auto flex items-center gap-3 text-xs">
+      <User className="size-4 text-ink-2" aria-hidden />
+      <div className="leading-tight">
+        <div className="text-sm text-ink">{user.displayName}</div>
+        <div className="text-ink-2">{user.company.name}</div>
+      </div>
+      <Button size="sm" variant="ghost" busy={busy} icon={<LogOut className="size-4" aria-hidden />} onClick={() => void onSignOut()}>
+        Sign out
+      </Button>
+    </div>
   )
 }
 
