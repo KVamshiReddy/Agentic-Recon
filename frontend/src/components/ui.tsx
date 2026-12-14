@@ -52,10 +52,10 @@ export function Card({
 }
 
 /** Stat tile: label, value, optional note. Proportional figures, not tabular. */
-export function Stat({ label, value, note, hero }: { label: string; value: ReactNode; note?: ReactNode; hero?: boolean }) {
+export function Stat({ label, value, note, hero }: { label: ReactNode; value: ReactNode; note?: ReactNode; hero?: boolean }) {
   return (
     <div className="rounded-xl border border-line bg-surface px-5 py-4">
-      <div className="text-xs text-ink-2">{label}</div>
+      <div className="flex items-center gap-1.5 text-xs text-ink-2">{label}</div>
       <div className={clsx('mt-1 font-semibold tracking-tight', hero ? 'text-5xl' : 'text-2xl')}>{value}</div>
       {note && <div className="mt-1 text-xs text-ink-2">{note}</div>}
     </div>

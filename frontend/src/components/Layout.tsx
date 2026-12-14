@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 import {
   BookOpen,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Database,
+  House,
   GitCompareArrows,
   LayoutDashboard,
   ListChecks,
@@ -18,21 +20,48 @@ import {
   WifiOff,
   Workflow,
 } from 'lucide-react'
-import { useCalendar, useOverview } from '../api/hooks'
+import { useOverview, useSettings } from '../api/hooks'
 import { ApiError } from '../api/client'
 import { useSession, type ThemePreference } from '../state/session'
 import { longDate, nextBusinessDay } from '../lib/calendar'
 import { count } from '../lib/format'
 import { Button, Segmented, clsx } from './ui'
+import { InfoTip } from './help'
 
-const NAV = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/positions', label: 'Positions', icon: Scale },
-  { to: '/breaks', label: 'Breaks', icon: GitCompareArrows },
-  { to: '/runs', label: 'Runs', icon: Workflow },
-  { to: '/settlement', label: 'Settlement', icon: ListChecks },
-  { to: '/trades', label: 'Trades', icon: ScrollText },
+interface NavItem {
+  to: string
+  label: string
+  icon: typeof LayoutDashboard
+  hint: string
+}
+
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Daily work',
+    items: [
+      { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, hint: 'Where things stand and what to do next' },
+      { to: '/breaks', label: 'Breaks', icon: GitCompareArrows, hint: 'Differences that need a person' },
+    ],
+  },
+  {
+    title: 'The data',
+    items: [
+      { to: '/positions', label: 'Positions', icon: Scale, hint: 'Our ledger next to the settlement file' },
+      { to: '/trades', label: 'Trades', icon: ScrollText, hint: 'Every fill in our ledger' },
+      { to: '/settlement', label: 'Settlement', icon: ListChecks, hint: 'The clearing house file' },
+      { to: '/runs', label: 'Runs', icon: Workflow, hint: 'History of every comparison' },
+    ],
+  },
+  {
+    title: 'Learn',
+    items: [
+      { to: '/tour', label: 'Guided tour', icon: Compass, hint: 'Step-by-step demo with explanations' },
+      { to: '/', label: 'About this app', icon: House, hint: 'What it does, in plain words' },
+    ],
+  },
 ]
+
+const NAV = NAV_GROUPS.flatMap((g) => g.items)
 
 export function Layout() {
   const { tradeDate } = useSession()
@@ -42,34 +71,42 @@ export function Layout() {
   return (
     <div className="flex min-h-full">
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-line bg-surface md:flex">
-        <div className="flex items-center gap-2.5 px-5 pt-5 pb-6">
+        <Link to="/" className="flex items-center gap-2.5 px-5 pt-5 pb-5">
           <img src="/favicon.svg" alt="" className="size-7" />
           <div className="leading-tight">
             <div className="text-sm font-semibold">Agentic Recon</div>
             <div className="text-[11px] text-ink-2">Fractional-share reconciliation</div>
           </div>
-        </div>
-        <nav className="flex-1 space-y-0.5 px-3" aria-label="Main">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                clsx(
-                  'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm',
-                  isActive ? 'bg-accent-wash font-medium text-ink' : 'text-ink-2 hover:bg-wash hover:text-ink',
-                )
-              }
-            >
-              <Icon className="size-4" aria-hidden />
-              <span className="flex-1">{label}</span>
-              {to === '/breaks' && !!openAll && (
-                <span className="num rounded-full bg-wash px-1.5 text-[11px] text-ink" title="Open breaks, all dates">
-                  {count(openAll)}
-                </span>
-              )}
-            </NavLink>
+        </Link>
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3" aria-label="Main">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title}>
+              <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-ink-2 uppercase">{group.title}</div>
+              <div className="space-y-0.5">
+                {group.items.map(({ to, label, icon: Icon, hint }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end
+                    title={hint}
+                    className={({ isActive }) =>
+                      clsx(
+                        'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm',
+                        isActive ? 'bg-accent-wash font-medium text-ink' : 'text-ink-2 hover:bg-wash hover:text-ink',
+                      )
+                    }
+                  >
+                    <Icon className="size-4" aria-hidden />
+                    <span className="flex-1">{label}</span>
+                    {to === '/breaks' && !!openAll && (
+                      <span className="num rounded-full bg-[color-mix(in_srgb,var(--warning)_25%,transparent)] px-1.5 text-[11px] text-ink" title="Open breaks, all dates">
+                        {count(openAll)}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
         <div className="space-y-0.5 border-t border-line px-3 py-3">
@@ -84,11 +121,11 @@ export function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <nav className="flex gap-1 overflow-x-auto border-b border-line bg-surface px-3 py-2 md:hidden" aria-label="Main">
-          {NAV.map(({ to, label, end }) => (
+          {NAV.map(({ to, label }) => (
             <NavLink
               key={to}
               to={to}
-              end={end}
+              end
               className={({ isActive }) =>
                 clsx('rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap', isActive ? 'bg-accent-wash font-medium' : 'text-ink-2')
               }
@@ -120,7 +157,7 @@ function ExternalLink({ href, icon: Icon, label }: { href: string; icon: typeof 
   )
 }
 
-function ThemeToggle() {
+export function ThemeToggle() {
   const { theme, setTheme } = useSession()
   return (
     <Segmented<ThemePreference>
@@ -151,7 +188,9 @@ function TopBar() {
     <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface/90 px-4 py-2.5 backdrop-blur sm:px-8">
       <div className="flex items-center gap-2">
         <CalendarDays className="size-4 text-ink-2" aria-hidden />
-        <span className="text-xs text-ink-2">Trade date</span>
+        <span className="flex items-center gap-1 text-xs text-ink-2">
+          Showing trades from <InfoTip text="Every screen works on one trade date at a time. The arrows skip weekends and market holidays." />
+        </span>
         <div className="flex items-center">
           <Button
             size="sm"
@@ -195,13 +234,15 @@ function TopBar() {
           <span className="text-critical-text">{problem}. Pick a business day.</span>
         ) : tradeDate ? (
           <>
-            {longDate(tradeDate)} · settles T+1 on {longDate(nextBusinessDay(tradeDate, holidays))}
+            {longDate(tradeDate)} · settles on {longDate(nextBusinessDay(tradeDate, holidays))} (T+1)
           </>
         ) : null}
       </div>
       <label className="ml-auto flex items-center gap-2 text-xs text-ink-2">
         <User className="size-4" aria-hidden />
-        <span>Operator</span>
+        <span className="flex items-center gap-1">
+          Your name <InfoTip text="Recorded in the audit trail for every action you take on a break." />
+        </span>
         <input
           value={actorDraft}
           maxLength={100}
@@ -212,7 +253,7 @@ function TopBar() {
             else setActorDraft(actor)
           }}
           className="h-8 w-32 rounded-lg border border-line bg-surface px-2 text-sm text-ink"
-          title="Recorded in the audit log for every action you take"
+          aria-label="Your name"
         />
       </label>
     </header>
@@ -220,7 +261,7 @@ function TopBar() {
 }
 
 function BackendBanner() {
-  const calendar = useCalendar()
+  const calendar = useSettings()
   const err = calendar.error
   if (!(err instanceof ApiError) || err.status !== 0) return null
   return (

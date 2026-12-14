@@ -18,10 +18,10 @@ export const OPEN_STATUSES: BreakStatus[] = ['DETECTED', 'UNDER_REVIEW', 'ESCALA
 
 // ---------------------------------------------------------------- queries
 
-export function useCalendar() {
+export function useSettings() {
   return useQuery({
-    queryKey: ['calendar'],
-    queryFn: () => unwrap(api.GET('/api/calendar')),
+    queryKey: ['settings'],
+    queryFn: () => unwrap(api.GET('/api/settings')),
     staleTime: 5 * 60_000,
   })
 }

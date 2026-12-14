@@ -72,12 +72,15 @@ public class OverviewController {
                 breakRepository.countByStatusIn(BreakStatus.OPEN));
     }
 
-    @GetMapping("/calendar")
-    public CalendarResponse calendar() {
-        return new CalendarResponse(
+    @GetMapping("/settings")
+    public SettingsResponse settings() {
+        return new SettingsResponse(
                 calendar.currentTradeDate(),
                 properties.zone().getId(),
-                properties.holidays().stream().sorted().toList());
+                properties.holidays().stream().sorted().toList(),
+                properties.roundingThreshold().stripTrailingZeros().toPlainString(),
+                properties.criticalBreakThreshold().stripTrailingZeros().toPlainString(),
+                properties.autoResolveEnabled());
     }
 
 }

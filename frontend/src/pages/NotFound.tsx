@@ -5,7 +5,7 @@ export function NotFoundPage() {
   return (
     <Empty title="Page not found">
       <Link to="/" className="text-accent-text hover:underline">
-        Back to the overview
+        Back to the homepage
       </Link>
     </Empty>
   )

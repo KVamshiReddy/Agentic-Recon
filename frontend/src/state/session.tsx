@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useCalendar } from '../api/hooks'
+import { useSettings } from '../api/hooks'
+import type { Settings } from '../api/client'
 import { nextBusinessDay, previousBusinessDay, whyNotBusinessDay } from '../lib/calendar'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
@@ -15,6 +16,8 @@ interface Session {
   setActor: (name: string) => void
   theme: ThemePreference
   setTheme: (t: ThemePreference) => void
+  /** Engine settings (thresholds etc.), once loaded. */
+  settings: Settings | undefined
 }
 
 const SessionContext = createContext<Session | null>(null)
@@ -29,7 +32,7 @@ function applyTheme(pref: ThemePreference) {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const calendar = useCalendar()
+  const calendar = useSettings()
   const holidays = useMemo(() => calendar.data?.holidays ?? [], [calendar.data])
   const currentTradeDate = calendar.data?.currentTradeDate
 
@@ -97,8 +100,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setActor,
       theme,
       setTheme,
+      settings: calendar.data,
     }),
-    [tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, setActor, theme, setTheme],
+    [tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, setActor, theme, setTheme, calendar.data],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

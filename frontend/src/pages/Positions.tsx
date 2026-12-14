@@ -5,6 +5,7 @@ import { usePositions } from '../api/hooks'
 import { CategoryBadge, Chip } from '../components/badges'
 import { DifferenceFigure, DroppedDigitsKey, LedgerFigure, SettledFigure } from '../components/figures'
 import { Card, Checkbox, Empty, ErrorBox, PageHeader, Spinner, Stat, Table, Td, Th } from '../components/ui'
+import { HowToRead, Term } from '../components/help'
 import { longDate } from '../lib/calendar'
 import { count } from '../lib/format'
 import { useSession } from '../state/session'
@@ -32,9 +33,21 @@ export function PositionsPage() {
         title="Positions"
         subtitle={
           tradeDate &&
-          `Each symbol's net position on ${longDate(tradeDate)}: the ledger keeps 8 decimal places, settlement keeps 2. Every difference here is what reconciliation classifies.`
+          `How many shares of each stock we hold for ${longDate(tradeDate)}, by our books and by the clearing house.`
         }
       />
+      <HowToRead id="positions">
+        <p>
+          Each row is one stock. <strong>Ledger</strong> is the total from our own <Term k="ledger">ledger</Term>, to 8
+          decimal places. <strong>Settled</strong> is the total in the clearing house’s <Term k="settlement">settlement</Term>{' '}
+          file, to 2. The <span className="rounded-sm bg-dropped px-1 font-mono">highlighted digits</span> are the part
+          settlement drops.
+        </p>
+        <p>
+          <strong>Result</strong> says what a reconciliation would make of the difference. <em>Rounding</em> is expected and
+          harmless; anything else is a real <Term k="break">break</Term>. Click a result to see the break.
+        </p>
+      </HowToRead>
       {positions.isPending && <Spinner />}
       {positions.error && <ErrorBox error={positions.error} onRetry={() => void positions.refetch()} />}
       {positions.data && (
@@ -74,8 +87,8 @@ export function PositionsPage() {
                 <thead>
                   <tr>
                     <Th>Symbol</Th>
-                    <Th align="right">Ledger (8dp)</Th>
-                    <Th align="right">Settled (2dp)</Th>
+                    <Th align="right">Our ledger (8 decimals)</Th>
+                    <Th align="right">Clearing house (2 decimals)</Th>
                     <Th align="right">Difference</Th>
                     <Th>Result</Th>
                   </tr>

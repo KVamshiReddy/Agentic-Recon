@@ -293,11 +293,14 @@ class ReconciliationApiTest extends ApiTestSupport {
     }
 
     @Test
-    void calendarListsHolidays() throws Exception {
-        mvc.perform(get("/api/calendar"))
+    void settingsExposeCalendarAndThresholds() throws Exception {
+        mvc.perform(get("/api/settings"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.zone").value("America/New_York"))
-                .andExpect(jsonPath("$.holidays", hasItem("2026-12-25")));
+                .andExpect(jsonPath("$.holidays", hasItem("2026-12-25")))
+                .andExpect(jsonPath("$.roundingThreshold").value("0.005"))
+                .andExpect(jsonPath("$.criticalThreshold").value("0.1"))
+                .andExpect(jsonPath("$.autoResolveEnabled").value(true));
     }
 
     @Test

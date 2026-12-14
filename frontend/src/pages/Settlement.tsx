@@ -4,6 +4,7 @@ import { ApiError, type SettlementResult } from '../api/client'
 import { useGenerateSettlement, useSettlements, useUploadSettlement, type FaultCounts } from '../api/hooks'
 import { SettledFigure } from '../components/figures'
 import { Button, Card, Checkbox, Empty, ErrorBox, PageHeader, Spinner, Stepper, Table, Td, Th, clsx } from '../components/ui'
+import { HowToRead, Term } from '../components/help'
 import { longDate, nextBusinessDay } from '../lib/calendar'
 import { count } from '../lib/format'
 import { useSession } from '../state/session'
@@ -23,9 +24,20 @@ export function SettlementPage() {
         title="Settlement"
         subtitle={
           tradeDate &&
-          `The clearing house's T+1 file for trades on ${longDate(tradeDate)}, settling ${longDate(nextBusinessDay(tradeDate, holidays))}. Positions are whole cents: 2 decimal places.`
+          `The clearing house’s file for trades on ${longDate(tradeDate)}, which settle on ${longDate(nextBusinessDay(tradeDate, holidays))}.`
         }
       />
+      <HowToRead id="settlement">
+        <p>
+          The <Term k="settlement">settlement</Term> file lists, per stock, how many shares the clearing house settled, to
+          2 decimal places. Reconciliation compares it with our ledger.
+        </p>
+        <p>
+          There are two ways to load one. <strong>Generate</strong> builds it from our own ledger, rounded the way the
+          clearing house would, and can slip in problems on purpose so you can watch them get caught.{' '}
+          <strong>Upload</strong> takes a real CSV file. One file per trade date; tick “Replace” to swap it.
+        </p>
+      </HowToRead>
       {tradeDate && (
         <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
@@ -113,8 +125,8 @@ function GenerateCard({
 
   return (
     <Card
-      title={<span className="flex items-center gap-2"><Shuffle className="size-4 text-ink-2" aria-hidden /> Generate from the ledger</span>}
-      subtitle="Rounds each ledger position half-up to 2dp, the way a clearing house would, then injects any faults you ask for."
+      title={<span className="flex items-center gap-2"><Shuffle className="size-4 text-ink-2" aria-hidden /> Generate a file</span>}
+      subtitle="Builds the file from our ledger, rounded to 2 decimals. Add problems below to test the engine."
     >
       <div className="space-y-1">
         <Stepper label="Missing settlement" hint="Leave a traded symbol out" value={faults.missing} onChange={setFault('missing')} />

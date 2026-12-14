@@ -51,3 +51,20 @@ export function signed(value: string): string {
   const g = group(value)
   return g.startsWith('−') ? g : `+${g}`
 }
+
+/**
+ * Rounds a decimal string half-up (away from zero on .5) to `places`,
+ * exactly, using integer arithmetic. Mirrors BigDecimal HALF_UP.
+ */
+export function roundHalfUp(value: string, places: number): string {
+  const { negative, int, frac } = parts(value)
+  // Keep one extra decimal; with HALF_UP that digit alone decides the rounding.
+  const digits = BigInt(int + frac.padEnd(places + 1, '0').slice(0, places + 1))
+  let scaled = digits / 10n
+  if (digits % 10n >= 5n) scaled += 1n
+  const s = scaled.toString().padStart(places + 1, '0')
+  const intPart = s.slice(0, s.length - places) || '0'
+  const fracPart = places > 0 ? `.${s.slice(s.length - places)}` : ''
+  const zero = scaled === 0n
+  return `${negative && !zero ? '-' : ''}${intPart}${fracPart}`
+}

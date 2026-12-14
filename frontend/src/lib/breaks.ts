@@ -61,3 +61,28 @@ export function canMoveTo(from: BreakStatus, to: BreakStatus): boolean {
 export function isOpen(status: BreakStatus): boolean {
   return status === 'DETECTED' || status === 'UNDER_REVIEW' || status === 'ESCALATED'
 }
+
+/** What the engine does with each kind of break the moment it is found. */
+export const CATEGORY_ACTION: Record<BreakCategory, string> = {
+  ROUNDING: 'Closed automatically',
+  TOLERANCE_EXCEEDED: 'Put under review',
+  CRITICAL: 'Escalated',
+  MISSING_SETTLEMENT: 'Escalated',
+  MISSING_INTERNAL: 'Escalated',
+}
+
+/** One-line, plain-language summary of a category, using the live thresholds. */
+export function categoryRule(category: BreakCategory, rounding: string, critical: string): string {
+  switch (category) {
+    case 'ROUNDING':
+      return `Off by ${rounding} shares or less: just the decimals settlement drops.`
+    case 'TOLERANCE_EXCEEDED':
+      return `Off by more than ${rounding} but no more than ${critical} shares: more than rounding can explain.`
+    case 'CRITICAL':
+      return `Off by more than ${critical} shares.`
+    case 'MISSING_SETTLEMENT':
+      return 'We hold the symbol, but the clearing house settled none of it.'
+    case 'MISSING_INTERNAL':
+      return 'The clearing house settled a symbol we have no trades in.'
+  }
+}

@@ -5,6 +5,8 @@ import { useBreaks } from '../api/hooks'
 import { BreakPanel } from '../components/BreakPanel'
 import { BreaksTable, type BreakSort } from '../components/BreaksTable'
 import { Button, Card, Empty, ErrorBox, Field, Input, PageHeader, Select, Spinner } from '../components/ui'
+import { HowToRead, Term } from '../components/help'
+import { Link } from 'react-router'
 import { CATEGORIES, CATEGORY_LABEL, STATUSES, STATUS_LABEL } from '../lib/breaks'
 import { longDate } from '../lib/calendar'
 import { count } from '../lib/format'
@@ -60,15 +62,29 @@ export function BreaksPage() {
         subtitle={
           allDates
             ? 'Breaks across every trade date.'
-            : tradeDate && `Breaks for trades on ${longDate(tradeDate)}. Open one to review, escalate or close it.`
+            : tradeDate && `Differences found for trades on ${longDate(tradeDate)}. Click one to see the numbers and act on it.`
         }
       />
+      <HowToRead id="breaks">
+        <p>
+          A <Term k="break">break</Term> is one symbol where our ledger and the clearing house disagree. By default this list
+          shows only <Term k="open">open</Term> breaks: the ones that need a person.
+        </p>
+        <p>
+          <strong>Difference</strong> is our ledger minus the settlement file. Positive means we think we hold more than
+          was settled. <strong>Click a row</strong> to open it, then <em>Start review</em>, <em>Escalate</em> or{' '}
+          <em>Close</em> it with a short note. Every action goes into the break’s <Term k="audit">audit trail</Term>.
+        </p>
+        <p className="text-ink-2">
+          Rounding breaks are closed automatically, so you’ll only see them with “All statuses”.
+        </p>
+      </HowToRead>
 
       <Card bodyClassName="p-0">
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
           <Field label="Status">
             <Select value={statusParam} onChange={(e) => update({ status: e.target.value === 'open' ? null : e.target.value })}>
-              <option value="open">Open (needs action)</option>
+              <option value="open">Open: needs a person</option>
               <option value="all">All statuses</option>
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
@@ -77,9 +93,9 @@ export function BreaksPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Category">
+          <Field label="Kind">
             <Select value={category ?? ''} onChange={(e) => update({ category: e.target.value || null })}>
-              <option value="">All categories</option>
+              <option value="">All kinds</option>
               {CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {CATEGORY_LABEL[c]}
@@ -128,7 +144,8 @@ export function BreaksPage() {
         {breaks.data && breaks.data.content.length === 0 && (
           statusParam === 'open' && !category && !symbol ? (
             <Empty title="No open breaks" icon={<CircleCheck className="size-6 text-good" />}>
-              Nothing needs an operator{allDates ? '' : ' on this date'}. Rounding breaks are auto-resolved when a run completes.
+              Nothing needs a person{allDates ? '' : ' on this date'}. If you haven’t reconciled yet, the{' '}
+              <Link to="/tour" className="text-accent-text hover:underline">guided tour</Link> will create some breaks to work on.
             </Empty>
           ) : (
             <Empty title="No breaks match these filters" />

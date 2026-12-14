@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { group, isNegative, isZero, signed, splitAtSettlement } from './decimal'
+import { group, isNegative, isZero, roundHalfUp, signed, splitAtSettlement } from './decimal'
 
 describe('splitAtSettlement', () => {
   it('splits an 8dp ledger figure at 2dp', () => {
@@ -36,5 +36,23 @@ describe('formatting', () => {
     expect(signed('0.00456789')).toBe('+0.00456789')
     expect(signed('-1.00000000')).toBe('−1.00000000')
     expect(signed('0.00000000')).toBe('0.00000000')
+  })
+})
+
+describe('roundHalfUp', () => {
+  it('rounds to 2dp like the clearing house', () => {
+    expect(roundHalfUp('54.07827894', 2)).toBe('54.08')
+    expect(roundHalfUp('49.19292692', 2)).toBe('49.19')
+    expect(roundHalfUp('0.26392188', 2)).toBe('0.26')
+  })
+  it('rounds a 5 up, away from zero', () => {
+    expect(roundHalfUp('1.005', 2)).toBe('1.01')
+    expect(roundHalfUp('-1.005', 2)).toBe('-1.01')
+    expect(roundHalfUp('9.995', 2)).toBe('10.00')
+  })
+  it('handles whole numbers and zero', () => {
+    expect(roundHalfUp('7', 2)).toBe('7.00')
+    expect(roundHalfUp('0.004', 2)).toBe('0.00')
+    expect(roundHalfUp('-0.004', 2)).toBe('0.00')
   })
 })

@@ -31,13 +31,13 @@ export function BreaksTable({
         <thead>
           <tr>
             <SortTh field="symbol" sort={sort} onSort={onSort}>Symbol</SortTh>
-            <Th>Category</Th>
+            <Th>Kind</Th>
             <Th>Status</Th>
             <SortTh field="difference" sort={sort} onSort={onSort} align="right">Difference</SortTh>
-            <Th align="right">Ledger (8dp)</Th>
-            <Th align="right">Settled (2dp)</Th>
+            <Th align="right">Our ledger</Th>
+            <Th align="right">Clearing house</Th>
             {showTradeDate && <Th>Trade date</Th>}
-            <SortTh field="id" sort={sort} onSort={onSort}>Detected</SortTh>
+            <SortTh field="id" sort={sort} onSort={onSort}>Found at</SortTh>
           </tr>
         </thead>
         <tbody>

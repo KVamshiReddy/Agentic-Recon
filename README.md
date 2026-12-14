@@ -116,18 +116,20 @@ any open status ──► SUPERSEDED                     (a newer run for the sa
 
 ## Frontend
 
-The dashboard in `frontend/` is bundled into the jar, so the app serves it at `/`. It's aimed at an operations user:
+The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's written for someone who has never seen a reconciliation before:
 
 | Screen | What it does |
 |---|---|
-| **Overview** | Status of the day's three steps (trades → settlement → reconciliation), the latest run, open breaks by category, and a **one-click demo** that simulates fills, injects chosen faults and reconciles |
+| **Home** (`/`) | Explains the problem with one worked trade ($50 → 0.26392188 shares → 0.26 settled), the five kinds of break and what happens to each, the daily flow, and a glossary. Shows where today stands |
+| **Guided tour** | The demo, one step at a time: record trades, load a settlement file with chosen problems, reconcile, then open a break. Each step explains its result with the real numbers |
+| **Dashboard** | One sentence saying where the selected date stands and what to do next, the three daily steps, and the latest run's results |
 | **Positions** | Every symbol's 8dp ledger position next to its 2dp settled position, with the digits settlement drops highlighted and each difference classified |
 | **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked |
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV; invalid lines are reported by line number |
 | **Trades** | Simulate fills and browse the ledger |
 
-The trade date and operator name in the top bar apply to every screen; the operator name is what the audit log records. There are light and dark themes.
+Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date and your name in the top bar apply to every screen; your name is what the audit trail records. There are light and dark themes.
 
 **Developing the UI:** run the backend (`./mvnw spring-boot:run`), then in `frontend/` run `npm install` and `npm run dev` and open http://localhost:5173. Vite forwards `/api` to port 8080.
 
@@ -180,7 +182,7 @@ GET  /api/settlements?tradeDate=
 ```
 GET  /api/positions?tradeDate=
 GET  /api/overview?tradeDate=                        dashboard summary for one trade date
-GET  /api/calendar                                    current trade date, zone, holidays
+GET  /api/settings                                    current trade date, holidays, thresholds
 ```
 
 **Runs**
@@ -255,7 +257,7 @@ src/main/java/com/agenticrecon/
 │                    OpenApiConfig, SpaConfig (serves the UI, deep links)
 ├── ingest/          TradeController, TradeSimulator, request/response types
 ├── ledger/          TradeEvent, TradeRecord, LedgerService, TradeRecordRepository
-├── overview/        OverviewController (/api/overview, /api/calendar)
+├── overview/        OverviewController (/api/overview, /api/settings)
 ├── reconciliation/  ReconciliationService, ReconciliationWorker, ReconciliationRunService,
 │                    RunController, PositionController, run types
 └── settlement/      SettlementService (generate + faults, upload), SettlementCsvParser,

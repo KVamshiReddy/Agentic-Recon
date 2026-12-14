@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { Shuffle } from 'lucide-react'
 import { useSimulateTrades, useTrades } from '../api/hooks'
 import { Button, Card, Empty, ErrorBox, Field, Input, PageHeader, Pager, Spinner, Table, Td, Th } from '../components/ui'
+import { HowToRead, Term } from '../components/help'
 import { LedgerFigure } from '../components/figures'
 import { longDate } from '../lib/calendar'
 import { dateTime, count } from '../lib/format'
@@ -31,8 +32,15 @@ export function TradesPage() {
     <>
       <PageHeader
         title="Trades"
-        subtitle={tradeDate && `Fills in the internal ledger for ${longDate(tradeDate)}, at 8 decimal places. Duplicate fill IDs are ignored.`}
+        subtitle={tradeDate && `Every trade in our ledger for ${longDate(tradeDate)}.`}
       />
+      <HowToRead id="trades">
+        <p>
+          Each row is one fill: a customer bought a dollar amount of a stock, which works out to a fraction of a share.
+          Our <Term k="ledger">ledger</Term> keeps that share count to 8 decimal places. The same fill sent twice is only
+          recorded once.
+        </p>
+      </HowToRead>
       <div className="space-y-6">
         <Card
           title={<span className="flex items-center gap-2"><Shuffle className="size-4 text-ink-2" aria-hidden /> Simulate fills</span>}

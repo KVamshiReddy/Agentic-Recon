@@ -6,7 +6,9 @@ import { Toaster } from 'sonner'
 import { ApiError } from './api/client'
 import { Layout } from './components/Layout'
 import { SessionProvider, useSession } from './state/session'
-import { OverviewPage } from './pages/Overview'
+import { DashboardPage } from './pages/Dashboard'
+import { HomePage } from './pages/Home'
+import { TourPage } from './pages/Tour'
 import { PositionsPage } from './pages/Positions'
 import { BreaksPage } from './pages/Breaks'
 import { RunsPage } from './pages/Runs'
@@ -38,8 +40,10 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <SessionProvider>
           <Routes>
+            <Route index element={<HomePage />} />
             <Route element={<Layout />}>
-              <Route index element={<OverviewPage />} />
+              <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="tour" element={<TourPage />} />
               <Route path="positions" element={<PositionsPage />} />
               <Route path="breaks" element={<BreaksPage />} />
               <Route path="runs" element={<RunsPage />} />

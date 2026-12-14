@@ -7,7 +7,9 @@ import type { AuditEntry, Break, BreakStatus } from '../api/client'
 import { useAudit, useBreak, useBreakAction, type BreakAction } from '../api/hooks'
 import { CATEGORY_HELP, STATUS_LABEL, canMoveTo, isOpen } from '../lib/breaks'
 import { longDate } from '../lib/calendar'
-import { dateTime } from '../lib/format'
+import { dateTime, shortId } from '../lib/format'
+import { InfoTip } from './help'
+import { CATEGORY_LABEL } from '../lib/breaks'
 import { useSession } from '../state/session'
 import { CategoryBadge, StatusBadge } from './badges'
 import { DifferenceFigure, DroppedDigitsKey, LedgerFigure, SettledFigure } from './figures'
@@ -73,13 +75,13 @@ function BreakBody({ brk }: { brk: Break }) {
       <p className="text-sm text-ink-2">{CATEGORY_HELP[brk.category]}</p>
 
       <dl className="divide-y divide-line rounded-lg border border-line">
-        <Row label="Ledger (8dp)">
+        <Row label="Our ledger (8 decimals)">
           <LedgerFigure value={brk.internalPosition} />
         </Row>
-        <Row label="Settled (2dp)">
+        <Row label="Clearing house (2 decimals)">
           <SettledFigure value={brk.settlementPosition} />
         </Row>
-        <Row label="Difference" strong>
+        <Row label={<>Difference <InfoTip text="Our ledger minus the clearing house. Positive: we think we hold more than was settled." /></>} strong>
           <DifferenceFigure value={brk.difference} />
         </Row>
       </dl>
@@ -88,8 +90,8 @@ function BreakBody({ brk }: { brk: Break }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
         <Meta label="Trade date">{longDate(brk.tradeDate)}</Meta>
         <Meta label="Run">
-          <Link to={`/runs/${brk.runId}`} className="font-mono text-xs text-accent-text hover:underline">
-            {brk.runId}
+          <Link to={`/runs/${brk.runId}`} title={brk.runId} className="font-mono text-xs text-accent-text hover:underline">
+            {shortId(brk.runId)}
           </Link>
         </Meta>
         <Meta label="Detected">{dateTime(brk.detectedAt)}</Meta>
@@ -110,10 +112,10 @@ function BreakBody({ brk }: { brk: Break }) {
   )
 }
 
-function Row({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
+function Row({ label, children, strong }: { label: React.ReactNode; children: React.ReactNode; strong?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-2.5">
-      <dt className={clsx('text-sm', strong ? 'font-medium' : 'text-ink-2')}>{label}</dt>
+      <dt className={clsx('flex items-center gap-1.5 text-sm', strong ? 'font-medium' : 'text-ink-2')}>{label}</dt>
       <dd className="text-right text-[15px]">{children}</dd>
     </div>
   )
@@ -153,7 +155,13 @@ function ActionForm({ brk }: { brk: Break }) {
   const noteMissing = note.trim().length === 0
   return (
     <div className="space-y-3 rounded-lg border border-line p-4">
-      <div className="text-sm font-medium">Take action</div>
+      <div>
+        <div className="text-sm font-medium">What do you want to do?</div>
+        <p className="mt-0.5 text-xs text-ink-2">
+          <strong>Start review</strong>: you’re looking into it. <strong>Escalate</strong>: someone more senior needs to
+          decide. <strong>Close</strong>: it’s explained or fixed.
+        </p>
+      </div>
       <Field label="Note" hint={`Required. Recorded in the audit log as ${actor}.`}>
         <textarea
           value={note}
@@ -210,7 +218,7 @@ function AuditItem({ entry }: { entry: AuditEntry }) {
         <span className="text-ink-2">by {entry.actor}</span>
         <span className="num ml-auto text-xs text-ink-2">{dateTime(entry.createdAt)}</span>
       </div>
-      {entry.detail && <p className="mt-0.5 text-sm break-words text-ink-2">{entry.detail}</p>}
+      {entry.detail && <AuditDetail detail={entry.detail} />}
     </li>
   )
 }
@@ -218,4 +226,58 @@ function AuditItem({ entry }: { entry: AuditEntry }) {
 function humanise(action: string): string {
   const s = action.replace(/_/g, ' ').toLowerCase()
   return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+const STATUS_WORDS: Record<string, string> = {
+  DETECTED: 'Detected',
+  UNDER_REVIEW: 'Under review',
+  ESCALATED: 'Escalated',
+  AUTO_RESOLVED: 'Auto-resolved',
+  CLOSED: 'Closed',
+  SUPERSEDED: 'Superseded',
+}
+
+const FIELD_WORDS: Record<string, string> = {
+  category: 'Kind',
+  status: 'Status',
+  internal: 'Ledger',
+  settled: 'Settled',
+  difference: 'Difference',
+}
+
+/**
+ * Audit details are written by the backend as either "FROM -> TO: note" or
+ * "key=value key=value". Both are shown in plain words; anything else as is.
+ */
+function AuditDetail({ detail }: { detail: string }) {
+  const transition = /^([A-Z_]+) -> ([A-Z_]+):\s*([\s\S]*)$/.exec(detail)
+  if (transition) {
+    const [, from = '', to = '', note = ''] = transition
+    return (
+      <div className="mt-0.5 text-sm">
+        <span className="text-ink-2">
+          {STATUS_WORDS[from] ?? from} → {STATUS_WORDS[to] ?? to}
+        </span>
+        {note && <p className="mt-1 rounded-md bg-wash px-3 py-2 break-words">{note}</p>}
+      </div>
+    )
+  }
+  const pairs = [...detail.matchAll(/(\w+)=(\S+)/g)]
+  if (pairs.length >= 2 && pairs.map((m) => m[0]).join(' ') === detail.trim()) {
+    return (
+      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">
+        {pairs
+          .filter(([, k]) => k && k in FIELD_WORDS)
+          .map(([, k = '', v = '']) => (
+            <div key={k} className="contents">
+              <dt className="text-ink-2">{FIELD_WORDS[k]}</dt>
+              <dd className="num font-mono">
+                {k === 'category' ? (CATEGORY_LABEL as Record<string, string>)[v] ?? v : k === 'status' ? STATUS_WORDS[v] ?? v : v}
+              </dd>
+            </div>
+          ))}
+      </dl>
+    )
+  }
+  return <p className="mt-0.5 text-sm break-words text-ink-2">{detail}</p>
 }

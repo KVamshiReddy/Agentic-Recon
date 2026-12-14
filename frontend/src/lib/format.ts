@@ -25,3 +25,9 @@ export function percent(part: number, whole: number): string {
   if (!whole) return '–'
   return `${Math.round((part / whole) * 100)}%`
 }
+
+/** "RUN-4011e03f-9d54-…" → "RUN-4011e03f". The full ID stays available on hover. */
+export function shortId(id: string): string {
+  const m = /^([A-Z]+-[0-9a-f]{8})/i.exec(id)
+  return m?.[1] ?? id
+}

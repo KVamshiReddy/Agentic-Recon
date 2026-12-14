@@ -7,7 +7,7 @@ import { BreakPanel } from '../components/BreakPanel'
 import { BreaksTable, type BreakSort } from '../components/BreaksTable'
 import { Button, Card, Empty, ErrorBox, PageHeader, Spinner, Stat } from '../components/ui'
 import { longDate } from '../lib/calendar'
-import { count, dateTime, duration } from '../lib/format'
+import { count, dateTime, duration, shortId } from '../lib/format'
 
 export function RunDetailPage() {
   const { runId } = useParams()
@@ -28,7 +28,7 @@ export function RunDetailPage() {
       {run.data && (
         <>
           <PageHeader
-            title={run.data.runId}
+            title={`Run ${shortId(run.data.runId)}`}
             subtitle={
               <span className="flex flex-wrap items-center gap-2">
                 <RunStatusBadge status={run.data.status} />
@@ -44,7 +44,7 @@ export function RunDetailPage() {
                   onClick={() => autoResolve.mutate({ runId: run.data.runId })}
                   title="Resolves any rounding breaks from this run that are still open"
                 >
-                  Auto-resolve rounding
+                  Close remaining rounding breaks
                 </Button>
               )
             }
@@ -61,12 +61,12 @@ export function RunDetailPage() {
           <div className="mb-6 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
             <Stat label="Symbols compared" value={count(run.data.symbolsCompared)} />
             <Stat label="Rounding" value={count(run.data.roundingBreaks)} />
-            <Stat label="Tolerance exceeded" value={count(run.data.toleranceBreaks)} />
+            <Stat label="Over tolerance" value={count(run.data.toleranceBreaks)} />
             <Stat label="Critical" value={count(run.data.criticalBreaks)} />
             <Stat label="Missing" value={count(run.data.missingBreaks)} />
-            <Stat label="Auto-resolved" value={count(run.data.autoResolved)} note={`${count(run.data.superseded)} earlier breaks superseded`} />
+            <Stat label="Closed automatically" value={count(run.data.autoResolved)} note={run.data.superseded ? `${count(run.data.superseded)} earlier breaks replaced` : undefined} />
           </div>
-          <Card title="Breaks from this run" subtitle="Largest difference first" bodyClassName="p-0">
+          <Card title="Breaks from this run" subtitle="Click a break to see its numbers and history" bodyClassName="p-0">
             {breaks.isPending && <Spinner />}
             {breaks.error && (
               <div className="p-4">

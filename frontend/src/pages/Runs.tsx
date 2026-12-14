@@ -5,8 +5,9 @@ import { useRunReconciliation, useRuns } from '../api/hooks'
 import { RunStatusBadge } from '../components/badges'
 import { StackedColumns, ViewToggle, type ChartView } from '../components/charts'
 import { Button, Card, Empty, ErrorBox, PageHeader, Pager, Spinner, Table, Td, Th } from '../components/ui'
+import { HowToRead, Term } from '../components/help'
 import { longDate, shortDate } from '../lib/calendar'
-import { count, dateTime, duration, time } from '../lib/format'
+import { count, dateTime, duration, shortId, time } from '../lib/format'
 import { useSession } from '../state/session'
 
 export function RunsPage() {
@@ -25,7 +26,7 @@ export function RunsPage() {
     <>
       <PageHeader
         title="Runs"
-        subtitle="Every reconciliation run, newest first. Re-running a date supersedes the open breaks of earlier runs."
+        subtitle="Every time the ledger was compared with a settlement file, newest first."
         actions={
           tradeDate && (
             <Button
@@ -42,6 +43,17 @@ export function RunsPage() {
         }
       />
 
+      <HowToRead id="runs">
+        <p>
+          A <Term k="run">run</Term> compares our ledger with the settlement file for one trade date. The chart shows,
+          for each run, how many differences were <span className="font-medium">closed automatically</span> (rounding) and
+          how many were <span className="font-medium">left for a person</span>.
+        </p>
+        <p className="text-ink-2">
+          You can run the same date again, for example after a corrected file arrives. The new run replaces the old one’s
+          open breaks, so nothing is counted twice. Click a run for its breaks.
+        </p>
+      </HowToRead>
       <div className="space-y-6">
         {chartRuns.length > 0 && (
           <Card
@@ -51,14 +63,14 @@ export function RunsPage() {
           >
             <StackedColumns
               view={view}
-              seriesA="Auto-resolved"
+              seriesA="Closed automatically"
               seriesB="Left for an operator"
               columns={chartRuns.map((r) => ({
                 key: r.runId,
                 label: `${shortDate(r.tradeDate)} ${time(r.startedAt).slice(0, 5)}`,
                 a: r.autoResolved ?? 0,
                 b: Math.max(0, (r.breaksDetected ?? 0) - (r.autoResolved ?? 0)),
-                detail: <div className="mb-1 font-mono text-[11px] text-ink-2">{r.runId}</div>,
+                detail: <div className="mb-1 font-mono text-[11px] text-ink-2">{shortId(r.runId)}</div>,
                 onClick: () => navigate(`/runs/${r.runId}`),
               }))}
             />
@@ -84,12 +96,12 @@ export function RunsPage() {
                     <Th>Trade date</Th>
                     <Th>Status</Th>
                     <Th align="right">Symbols</Th>
-                    <Th align="right">Breaks</Th>
+                    <Th align="right">Differences</Th>
                     <Th align="right">Rounding</Th>
-                    <Th align="right">Tolerance</Th>
+                    <Th align="right">Over tolerance</Th>
                     <Th align="right">Critical</Th>
                     <Th align="right">Missing</Th>
-                    <Th align="right">Auto-resolved</Th>
+                    <Th align="right">Closed automatically</Th>
                     <Th align="right">Took</Th>
                     <Th>Started</Th>
                   </tr>
@@ -103,7 +115,7 @@ export function RunsPage() {
                       onClick={() => navigate(`/runs/${r.runId}`)}
                       onKeyDown={(e) => e.key === 'Enter' && navigate(`/runs/${r.runId}`)}
                     >
-                      <Td className="font-mono text-xs">{r.runId}</Td>
+                      <Td className="font-mono text-xs"><span title={r.runId}>{shortId(r.runId)}</span></Td>
                       <Td>{shortDate(r.tradeDate)}</Td>
                       <Td><RunStatusBadge status={r.status} /></Td>
                       <Td align="right" numeric>{count(r.symbolsCompared)}</Td>

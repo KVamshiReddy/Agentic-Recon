@@ -4,7 +4,7 @@ import type { components, paths } from './schema'
 type Schemas = components['schemas']
 
 export type Overview = Schemas['OverviewResponse']
-export type CalendarInfo = Schemas['CalendarResponse']
+export type Settings = Schemas['SettingsResponse']
 export type Run = Schemas['RunResponse']
 export type Break = Schemas['BreakResponse']
 export type AuditEntry = Schemas['AuditEntryResponse']

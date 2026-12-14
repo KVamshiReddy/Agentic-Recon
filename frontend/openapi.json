@@ -104,26 +104,6 @@
         "required" : [ "breakId", "category", "detectedAt", "difference", "internalPosition", "resolutionNote", "resolvedAt", "runId", "settlementPosition", "status", "symbol", "tradeDate" ],
         "type" : "object"
       },
-      "CalendarResponse" : {
-        "properties" : {
-          "currentTradeDate" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "holidays" : {
-            "items" : {
-              "format" : "date",
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "zone" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "currentTradeDate", "holidays", "zone" ],
-        "type" : "object"
-      },
       "CategoryCount" : {
         "properties" : {
           "category" : {
@@ -350,6 +330,35 @@
           }
         },
         "required" : [ "autoResolved", "breaksDetected", "completedAt", "criticalBreaks", "durationMs", "failureReason", "missingBreaks", "roundingBreaks", "runId", "settlementDate", "startedAt", "status", "superseded", "symbolsCompared", "toleranceBreaks", "tradeDate" ],
+        "type" : "object"
+      },
+      "SettingsResponse" : {
+        "properties" : {
+          "autoResolveEnabled" : {
+            "type" : "boolean"
+          },
+          "criticalThreshold" : {
+            "type" : "string"
+          },
+          "currentTradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "holidays" : {
+            "items" : {
+              "format" : "date",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "roundingThreshold" : {
+            "type" : "string"
+          },
+          "zone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "roundingThreshold", "zone" ],
         "type" : "object"
       },
       "Settlement" : {
@@ -817,24 +826,6 @@
         "tags" : [ "break-controller" ]
       }
     },
-    "/api/calendar" : {
-      "get" : {
-        "operationId" : "calendar",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/CalendarResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "overview-controller" ]
-      }
-    },
     "/api/overview" : {
       "get" : {
         "operationId" : "overview",
@@ -1026,6 +1017,24 @@
           }
         },
         "tags" : [ "run-controller" ]
+      }
+    },
+    "/api/settings" : {
+      "get" : {
+        "operationId" : "settings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "overview-controller" ]
       }
     },
     "/api/settlements" : {
