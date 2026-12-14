@@ -16,7 +16,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * The internal ledger row, at full 8-decimal precision.
+ * The internal ledger row, at the precision of the profile's ledgerScale.
  *
  * Every quantity is BigDecimal. Binary floating point cannot represent 0.1
  * exactly, so double is never used for shares, prices or notionals. Ledger rows
@@ -43,13 +43,13 @@ public class TradeRecord {
     @Column(name = "symbol", nullable = false)
     private String symbol;
 
-    @Column(name = "shares", nullable = false, precision = 18, scale = 8)
+    @Column(name = "shares", nullable = false, precision = 38, scale = 18)
     private BigDecimal shares;
 
-    @Column(name = "price", nullable = false, precision = 18, scale = 8)
+    @Column(name = "price", nullable = false, precision = 38, scale = 18)
     private BigDecimal price;
 
-    @Column(name = "notional", nullable = false, precision = 18, scale = 8)
+    @Column(name = "notional", nullable = false, precision = 38, scale = 18)
     private BigDecimal notional;
 
     @Column(name = "trade_date", nullable = false)

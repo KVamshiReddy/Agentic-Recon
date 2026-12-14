@@ -1,14 +1,13 @@
 package com.agenticrecon.breaks;
 
 import com.agenticrecon.breaks.BreakClassifier.Classification;
-import com.agenticrecon.config.ReconciliationProperties;
+import com.agenticrecon.profile.ReconciliationProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
-import java.time.ZoneId;
-import java.util.List;
+import java.math.RoundingMode;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,13 +15,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BreakClassifierTest {
 
-    private final BreakClassifier classifier = new BreakClassifier(new ReconciliationProperties(
-            new BigDecimal("0.005"), new BigDecimal("0.10"), true,
-            ZoneId.of("America/New_York"), List.of()));
+    private final BreakClassifier classifier = new BreakClassifier();
+
+    /** The default profile: 8dp ledger, 2dp settlement. */
+    private final ReconciliationProfile profile = profile(8, 2, "0.005", "0.10");
+
+    static ReconciliationProfile profile(int ledgerScale, int settlementScale, String rounding, String critical) {
+        return ReconciliationProfile.builder()
+                .code("TEST")
+                .ledgerScale(ledgerScale)
+                .settlementScale(settlementScale)
+                .settlementRounding(RoundingMode.HALF_UP)
+                .roundingThreshold(new BigDecimal(rounding))
+                .criticalThreshold(new BigDecimal(critical))
+                .autoResolveEnabled(true)
+                .build();
+    }
 
     @Test
     void exactMatchIsNotABreak() {
-        assertThat(classifier.classify(new BigDecimal("2.50000000"), new BigDecimal("2.50"))).isEmpty();
+        assertThat(classifier.classify(new BigDecimal("2.50000000"), new BigDecimal("2.50"), profile)).isEmpty();
     }
 
     @ParameterizedTest(name = "ledger {0} vs settled {1} -> {2}")
@@ -39,7 +51,7 @@ class BreakClassifierTest {
     })
     void classifiesByMagnitudeOfDifference(String internal, String settled,
                                            BreakCategory category, BreakStatus status, String difference) {
-        Classification c = classifier.classify(new BigDecimal(internal), new BigDecimal(settled)).orElseThrow();
+        Classification c = classifier.classify(new BigDecimal(internal), new BigDecimal(settled), profile).orElseThrow();
 
         assertThat(c.category()).isEqualTo(category);
         assertThat(c.status()).isEqualTo(status);
@@ -49,7 +61,7 @@ class BreakClassifierTest {
 
     @Test
     void ledgerOnlyIsMissingSettlement() {
-        Classification c = classifier.classify(new BigDecimal("1.23456789"), null).orElseThrow();
+        Classification c = classifier.classify(new BigDecimal("1.23456789"), null, profile).orElseThrow();
 
         assertThat(c.category()).isEqualTo(BreakCategory.MISSING_SETTLEMENT);
         assertThat(c.status()).isEqualTo(BreakStatus.ESCALATED);
@@ -58,7 +70,7 @@ class BreakClassifierTest {
 
     @Test
     void settlementOnlyIsMissingInternal() {
-        Classification c = classifier.classify(null, new BigDecimal("10.00")).orElseThrow();
+        Classification c = classifier.classify(null, new BigDecimal("10.00"), profile).orElseThrow();
 
         assertThat(c.category()).isEqualTo(BreakCategory.MISSING_INTERNAL);
         assertThat(c.status()).isEqualTo(BreakStatus.ESCALATED);
@@ -67,19 +79,66 @@ class BreakClassifierTest {
 
     @Test
     void needsAtLeastOneSide() {
-        assertThatThrownBy(() -> classifier.classify(null, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> classifier.classify(null, null, profile)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void roundingToleranceCheckIsInclusive() {
-        assertThat(classifier.withinRoundingTolerance(new BigDecimal("-0.005"))).isTrue();
-        assertThat(classifier.withinRoundingTolerance(new BigDecimal("0.00500001"))).isFalse();
+        assertThat(classifier.withinRoundingTolerance(new BigDecimal("-0.005"), profile)).isTrue();
+        assertThat(classifier.withinRoundingTolerance(new BigDecimal("0.00500001"), profile)).isFalse();
     }
 
     @Test
     void neverReturnsEmptyForAMissingSide() {
-        Optional<Classification> zeroSettlement = classifier.classify(null, new BigDecimal("0.00"));
+        Optional<Classification> zeroSettlement = classifier.classify(null, new BigDecimal("0.00"), profile);
         assertThat(zeroSettlement).isPresent();
+    }
+
+    @Test
+    void sixDecimalLedgerShowsDifferencesAtSixPlaces() {
+        ReconciliationProfile sixDp = profile(6, 2, "0.005", "0.10");
+
+        Classification c = classifier.classify(new BigDecimal("2.823333"), new BigDecimal("2.82"), sixDp).orElseThrow();
+
+        assertThat(c.category()).isEqualTo(BreakCategory.ROUNDING);
+        assertThat(c.difference().toPlainString()).isEqualTo("0.003333");
+    }
+
+    @Test
+    void wholeShareSettlementUsesItsOwnThresholds() {
+        ReconciliationProfile wholeShares = profile(4, 0, "0.5", "2");
+
+        Classification rounding = classifier.classify(new BigDecimal("3.4000"), new BigDecimal("3"), wholeShares)
+                .orElseThrow();
+        Classification tolerance = classifier.classify(new BigDecimal("4.5000"), new BigDecimal("3"), wholeShares)
+                .orElseThrow();
+        Classification critical = classifier.classify(new BigDecimal("5.0001"), new BigDecimal("3"), wholeShares)
+                .orElseThrow();
+
+        assertThat(rounding.category()).isEqualTo(BreakCategory.ROUNDING);
+        assertThat(rounding.difference().toPlainString()).isEqualTo("0.4000");
+        assertThat(tolerance.category()).isEqualTo(BreakCategory.TOLERANCE_EXCEEDED);
+        assertThat(critical.category()).isEqualTo(BreakCategory.CRITICAL);
+    }
+
+    @Test
+    void settlementFinerThanTheLedgerComparesAtTheSettlementScale() {
+        ReconciliationProfile coarseLedger = profile(2, 4, "0.005", "0.10");
+
+        Classification c = classifier.classify(new BigDecimal("1.25"), new BigDecimal("1.2475"), coarseLedger)
+                .orElseThrow();
+
+        assertThat(c.difference().toPlainString()).isEqualTo("0.0025");
+    }
+
+    @Test
+    void differenceIsNeverRounded() {
+        // Data recorded at 8dp, then the profile is changed to 6dp: nothing is lost.
+        ReconciliationProfile sixDp = profile(6, 2, "0.005", "0.10");
+
+        BigDecimal difference = classifier.difference(new BigDecimal("1.00000001"), new BigDecimal("1.00"), sixDp);
+
+        assertThat(difference.toPlainString()).isEqualTo("0.00000001");
     }
 
 }

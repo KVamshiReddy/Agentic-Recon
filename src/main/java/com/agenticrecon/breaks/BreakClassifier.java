@@ -1,7 +1,7 @@
 package com.agenticrecon.breaks;
 
 import com.agenticrecon.common.Decimals;
-import com.agenticrecon.config.ReconciliationProperties;
+import com.agenticrecon.profile.ReconciliationProfile;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -9,19 +9,21 @@ import java.util.Optional;
 
 /**
  * Decides whether a symbol's two positions disagree and, if so, how badly.
- * A pure function of its inputs and the configured thresholds.
+ * A pure function of its inputs and the profile's thresholds.
  *
  * <pre>
- *   |diff| == 0                          no break
- *   |diff| <= rounding-threshold         ROUNDING            DETECTED   (auto-resolvable)
- *   |diff| <= critical-break-threshold   TOLERANCE_EXCEEDED  UNDER_REVIEW
- *   |diff| >  critical-break-threshold   CRITICAL            ESCALATED
- *   no settlement position               MISSING_SETTLEMENT  ESCALATED
- *   no ledger position                   MISSING_INTERNAL    ESCALATED
+ *   |diff| == 0                    no break
+ *   |diff| <= roundingThreshold    ROUNDING            DETECTED   (auto-resolvable)
+ *   |diff| <= criticalThreshold    TOLERANCE_EXCEEDED  UNDER_REVIEW
+ *   |diff| >  criticalThreshold    CRITICAL            ESCALATED
+ *   no settlement position         MISSING_SETTLEMENT  ESCALATED
+ *   no ledger position             MISSING_INTERNAL    ESCALATED
  * </pre>
  *
- * The difference is ledger minus settlement, computed at 8dp: the settled side
- * is widened to 8dp first, so the result keeps full precision.
+ * The difference is ledger minus settlement, computed exactly (no rounding)
+ * and shown with at least the profile's compare scale: the finer of the
+ * ledger and settlement scales. For an 8dp ledger against 2dp settlement
+ * that is 8 decimal places.
  */
 @Component
 public class BreakClassifier {
@@ -30,60 +32,66 @@ public class BreakClassifier {
                                  BigDecimal difference, String note) {
     }
 
-    private final BigDecimal roundingThreshold;
-    private final BigDecimal criticalThreshold;
-
-    public BreakClassifier(ReconciliationProperties properties) {
-        this.roundingThreshold = properties.roundingThreshold();
-        this.criticalThreshold = properties.criticalBreakThreshold();
-    }
-
     /**
-     * @param internal ledger position at 8dp, or null if the ledger has none
-     * @param settled  settlement position at 2dp, or null if settlement has none
+     * @param internal ledger position, or null if the ledger has none
+     * @param settled  settlement position, or null if settlement has none
+     * @param profile  supplies the thresholds and the scales
      */
-    public Optional<Classification> classify(BigDecimal internal, BigDecimal settled) {
+    public Optional<Classification> classify(BigDecimal internal, BigDecimal settled, ReconciliationProfile profile) {
         if (internal == null && settled == null) {
             throw new IllegalArgumentException("At least one side must be present");
         }
 
-        BigDecimal difference = Decimals.toLedgerScale(internal == null ? BigDecimal.ZERO : internal)
-                .subtract(Decimals.toLedgerScale(settled == null ? BigDecimal.ZERO : settled));
+        BigDecimal difference = difference(internal, settled, profile);
+        String roundingThreshold = profile.getRoundingThreshold().stripTrailingZeros().toPlainString();
+        String criticalThreshold = profile.getCriticalThreshold().stripTrailingZeros().toPlainString();
 
         if (settled == null) {
             return Optional.of(new Classification(BreakCategory.MISSING_SETTLEMENT, BreakStatus.ESCALATED,
-                    difference, "Ledger position " + internal.toPlainString()
+                    difference, "Ledger position " + Decimals.format(internal, profile.getLedgerScale())
                     + " has no settlement record. Possible failed settlement submission."));
         }
         if (internal == null) {
             return Optional.of(new Classification(BreakCategory.MISSING_INTERNAL, BreakStatus.ESCALATED,
-                    difference, "Settlement position " + settled.toPlainString()
+                    difference, "Settlement position " + Decimals.format(settled, profile.getSettlementScale())
                     + " has no ledger trades. Possible lost or misrouted fill."));
         }
 
         BigDecimal magnitude = difference.abs();
-
         if (magnitude.signum() == 0) {
             return Optional.empty();
         }
-        if (magnitude.compareTo(roundingThreshold) <= 0) {
+        if (magnitude.compareTo(profile.getRoundingThreshold()) <= 0) {
             return Optional.of(new Classification(BreakCategory.ROUNDING, BreakStatus.DETECTED, difference,
                     "Difference " + magnitude.toPlainString() + " is within the rounding tolerance "
-                            + roundingThreshold.toPlainString() + ". Eligible for auto-resolution."));
+                            + roundingThreshold + ". Eligible for auto-resolution."));
         }
-        if (magnitude.compareTo(criticalThreshold) <= 0) {
+        if (magnitude.compareTo(profile.getCriticalThreshold()) <= 0) {
             return Optional.of(new Classification(BreakCategory.TOLERANCE_EXCEEDED, BreakStatus.UNDER_REVIEW,
                     difference, "Difference " + magnitude.toPlainString() + " exceeds the rounding tolerance "
-                    + roundingThreshold.toPlainString() + " but not the critical threshold "
-                    + criticalThreshold.toPlainString() + ". Queued for review."));
+                    + roundingThreshold + " but not the critical threshold "
+                    + criticalThreshold + ". Queued for review."));
         }
         return Optional.of(new Classification(BreakCategory.CRITICAL, BreakStatus.ESCALATED, difference,
                 "Difference " + magnitude.toPlainString() + " exceeds the critical threshold "
-                        + criticalThreshold.toPlainString() + ". Escalated."));
+                        + criticalThreshold + ". Escalated."));
     }
 
-    public boolean withinRoundingTolerance(BigDecimal difference) {
-        return difference.abs().compareTo(roundingThreshold) <= 0;
+    /** Ledger minus settlement, treating an absent side as zero. Never rounded. */
+    public BigDecimal difference(BigDecimal internal, BigDecimal settled, ReconciliationProfile profile) {
+        BigDecimal ledgerSide = BigDecimal.ZERO;
+        if (internal != null) {
+            ledgerSide = internal;
+        }
+        BigDecimal settledSide = BigDecimal.ZERO;
+        if (settled != null) {
+            settledSide = settled;
+        }
+        return Decimals.withMinScale(ledgerSide.subtract(settledSide), profile.compareScale());
+    }
+
+    public boolean withinRoundingTolerance(BigDecimal difference, ReconciliationProfile profile) {
+        return difference.abs().compareTo(profile.getRoundingThreshold()) <= 0;
     }
 
 }

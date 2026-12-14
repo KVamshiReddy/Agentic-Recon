@@ -1,5 +1,6 @@
 package com.agenticrecon;
 
+import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.reconciliation.ReconciliationWorker;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,7 +35,7 @@ class RunFailureTest extends ApiTestSupport {
         generateSettlement(date, "critical=1");
 
         doThrow(new IllegalStateException("simulated database outage"))
-                .when(worker).reconcile(anyString(), any(LocalDate.class));
+                .when(worker).reconcile(anyString(), any(LocalDate.class), any(ReconciliationProfile.class));
 
         mvc.perform(post("/api/runs?tradeDate=" + date))
                 .andExpect(status().isInternalServerError())
@@ -47,7 +48,7 @@ class RunFailureTest extends ApiTestSupport {
         mvc.perform(get("/api/breaks?tradeDate=" + date))
                 .andExpect(jsonPath("$.page.totalElements").value(0));
 
-        doCallRealMethod().when(worker).reconcile(anyString(), any(LocalDate.class));
+        doCallRealMethod().when(worker).reconcile(anyString(), any(LocalDate.class), any(ReconciliationProfile.class));
 
         mvc.perform(post("/api/runs?tradeDate=" + date))
                 .andExpect(status().isCreated())

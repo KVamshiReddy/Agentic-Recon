@@ -7,6 +7,8 @@ import com.agenticrecon.breaks.CategoryCount;
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.config.ReconciliationProperties;
 import com.agenticrecon.ledger.TradeRecordRepository;
+import com.agenticrecon.profile.ProfileService;
+import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.reconciliation.ReconciliationRunRepository;
 import com.agenticrecon.reconciliation.RunResponse;
 import com.agenticrecon.settlement.SettlementRecord;
@@ -20,7 +22,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -37,6 +41,7 @@ public class OverviewController {
     private final BreakRepository breakRepository;
     private final TradingCalendar calendar;
     private final ReconciliationProperties properties;
+    private final ProfileService profileService;
 
     @GetMapping("/overview")
     @Transactional(readOnly = true)
@@ -74,13 +79,19 @@ public class OverviewController {
 
     @GetMapping("/settings")
     public SettingsResponse settings() {
+        ReconciliationProfile profile = profileService.current();
+        List<LocalDate> holidays = new ArrayList<>(properties.holidays());
+        Collections.sort(holidays);
         return new SettingsResponse(
                 calendar.currentTradeDate(),
                 properties.zone().getId(),
-                properties.holidays().stream().sorted().toList(),
-                properties.roundingThreshold().stripTrailingZeros().toPlainString(),
-                properties.criticalBreakThreshold().stripTrailingZeros().toPlainString(),
-                properties.autoResolveEnabled());
+                holidays,
+                profile.getRoundingThreshold().stripTrailingZeros().toPlainString(),
+                profile.getCriticalThreshold().stripTrailingZeros().toPlainString(),
+                profile.isAutoResolveEnabled(),
+                profile.getLedgerScale(),
+                profile.getSettlementScale(),
+                profile.getSettlementRounding());
     }
 
 }

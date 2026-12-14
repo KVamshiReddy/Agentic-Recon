@@ -5,9 +5,9 @@ import com.agenticrecon.breaks.BreakCategory;
 import com.agenticrecon.breaks.BreakClassifier;
 import com.agenticrecon.breaks.BreakService;
 import com.agenticrecon.common.TradingCalendar;
-import com.agenticrecon.config.ReconciliationProperties;
 import com.agenticrecon.ledger.SymbolPosition;
 import com.agenticrecon.ledger.TradeRecordRepository;
+import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.settlement.SettlementRecord;
 import com.agenticrecon.settlement.SettlementRecordRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,12 +18,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * The reconciliation pass itself, as one transaction: read both sides,
@@ -42,27 +43,37 @@ public class ReconciliationWorker {
     private final SettlementRecordRepository settlementRecordRepository;
     private final BreakClassifier classifier;
     private final BreakService breakService;
-    private final ReconciliationProperties properties;
     private final TradingCalendar calendar;
 
     @Transactional
-    public ReconciliationOutcome reconcile(String runId, LocalDate tradeDate) {
+    public ReconciliationOutcome reconcile(String runId, LocalDate tradeDate, ReconciliationProfile profile) {
         long start = System.nanoTime();
         LocalDateTime detectedAt = calendar.now();
 
-        Map<String, BigDecimal> ledger = tradeRecordRepository.sumPositionsByTradeDate(tradeDate).stream()
-                .collect(Collectors.toMap(SymbolPosition::symbol, SymbolPosition::shares));
-        Map<String, BigDecimal> settled = settlementRecordRepository.findByTradeDateOrderBySymbol(tradeDate).stream()
-                .collect(Collectors.toMap(SettlementRecord::getSymbol, SettlementRecord::getSettledShares));
+        Map<String, BigDecimal> ledger = new HashMap<>();
+        for (SymbolPosition position : tradeRecordRepository.sumPositionsByTradeDate(tradeDate)) {
+            ledger.put(position.symbol(), position.shares());
+        }
+        Map<String, BigDecimal> settled = new HashMap<>();
+        for (SettlementRecord record : settlementRecordRepository.findByTradeDateOrderBySymbol(tradeDate)) {
+            settled.put(record.getSymbol(), record.getSettledShares());
+        }
 
-        SortedSet<String> symbols = new TreeSet<>(ledger.keySet());
+        // Every symbol on either side, in alphabetical order.
+        SortedSet<String> symbols = new TreeSet<>();
+        symbols.addAll(ledger.keySet());
         symbols.addAll(settled.keySet());
 
         List<Break> breaks = new ArrayList<>();
         for (String symbol : symbols) {
             BigDecimal internal = ledger.get(symbol);
             BigDecimal settlement = settled.get(symbol);
-            classifier.classify(internal, settlement).ifPresent(c -> breaks.add(Break.builder()
+            Optional<BreakClassifier.Classification> result = classifier.classify(internal, settlement, profile);
+            if (result.isEmpty()) {
+                continue;
+            }
+            BreakClassifier.Classification c = result.get();
+            Break b = Break.builder()
                     .breakId("BRK-" + UUID.randomUUID())
                     .runId(runId)
                     .tradeDate(tradeDate)
@@ -74,14 +85,16 @@ public class ReconciliationWorker {
                     .status(c.status())
                     .detectedAt(detectedAt)
                     .resolutionNote(c.note())
-                    .build()));
+                    .build();
+            breaks.add(b);
         }
 
         int superseded = breakService.supersedeOpenBreaks(tradeDate, runId);
-        breakService.recordDetected(breaks);
-        int autoResolved = properties.autoResolveEnabled()
-                ? breakService.autoResolve(runId).autoResolved()
-                : 0;
+        breakService.recordDetected(breaks, profile);
+        int autoResolved = 0;
+        if (profile.isAutoResolveEnabled()) {
+            autoResolved = breakService.autoResolve(runId, profile).autoResolved();
+        }
 
         return new ReconciliationOutcome(
                 symbols.size(),
@@ -96,7 +109,13 @@ public class ReconciliationWorker {
     }
 
     private static int count(List<Break> breaks, BreakCategory category) {
-        return (int) breaks.stream().filter(b -> b.getCategory() == category).count();
+        int count = 0;
+        for (Break b : breaks) {
+            if (b.getCategory() == category) {
+                count++;
+            }
+        }
+        return count;
     }
 
 }

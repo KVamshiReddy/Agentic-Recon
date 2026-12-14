@@ -1,6 +1,8 @@
 package com.agenticrecon.settlement;
 
 import com.agenticrecon.common.TradingCalendar;
+import com.agenticrecon.profile.ProfileService;
+import com.agenticrecon.profile.ReconciliationProfile;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 @RestController
@@ -26,6 +29,7 @@ public class SettlementController {
 
     private final SettlementService settlementService;
     private final TradingCalendar calendar;
+    private final ProfileService profileService;
 
     /**
      * Simulate the clearing house for a trade date. The fault parameters inject
@@ -59,9 +63,12 @@ public class SettlementController {
     public List<SettlementRecordResponse> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate) {
 
-        return settlementService.forTradeDate(calendar.resolveTradeDate(tradeDate)).stream()
-                .map(SettlementRecordResponse::from)
-                .toList();
+        ReconciliationProfile profile = profileService.current();
+        List<SettlementRecordResponse> result = new ArrayList<>();
+        for (SettlementRecord record : settlementService.forTradeDate(calendar.resolveTradeDate(tradeDate))) {
+            result.add(SettlementRecordResponse.from(record, profile));
+        }
+        return result;
     }
 
 }

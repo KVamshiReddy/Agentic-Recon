@@ -2,9 +2,11 @@ package com.agenticrecon.breaks;
 
 import com.agenticrecon.audit.AuditLog;
 import com.agenticrecon.audit.AuditService;
+import com.agenticrecon.common.Decimals;
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.common.error.ConflictException;
 import com.agenticrecon.common.error.NotFoundException;
+import com.agenticrecon.profile.ReconciliationProfile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -36,14 +38,15 @@ public class BreakService {
 
     /** Saves a run's breaks and an audit row for each. Called inside the run's transaction. */
     @Transactional
-    public void recordDetected(List<Break> breaks) {
+    public void recordDetected(List<Break> breaks, ReconciliationProfile profile) {
         breakRepository.saveAll(breaks);
         for (Break b : breaks) {
             auditService.record(AuditService.ENTITY_BREAK, b.getBreakId(), "DETECTED", AuditService.SYSTEM_ACTOR,
                     String.format("run=%s category=%s status=%s internal=%s settled=%s difference=%s",
                             b.getRunId(), b.getCategory(), b.getStatus(),
-                            plain(b.getInternalPosition()), plain(b.getSettlementPosition()),
-                            b.getDifference().toPlainString()));
+                            orAbsent(Decimals.format(b.getInternalPosition(), profile.getLedgerScale())),
+                            orAbsent(Decimals.format(b.getSettlementPosition(), profile.getSettlementScale())),
+                            Decimals.format(b.getDifference(), profile.compareScale())));
         }
     }
 
@@ -68,24 +71,24 @@ public class BreakService {
 
     /**
      * Resolves a run's ROUNDING breaks that are still DETECTED. The tolerance is
-     * re-checked against the current configuration rather than trusted from
-     * detection time, since the two steps can run separately.
+     * re-checked against the given profile rather than trusted from detection
+     * time, since the two steps can run separately.
      */
     @Transactional
-    public AutoResolutionResult autoResolve(String runId) {
+    public AutoResolutionResult autoResolve(String runId, ReconciliationProfile profile) {
         List<Break> candidates = breakRepository.findByRunIdAndCategoryAndStatus(
                 runId, BreakCategory.ROUNDING, BreakStatus.DETECTED);
 
         int resolved = 0;
         for (Break b : candidates) {
-            if (!classifier.withinRoundingTolerance(b.getDifference())) {
+            String difference = Decimals.format(b.getDifference().abs(), profile.compareScale());
+            if (!classifier.withinRoundingTolerance(b.getDifference(), profile)) {
                 log.warn("Not auto-resolving {}: difference {} is outside the current tolerance",
-                        b.getBreakId(), b.getDifference().toPlainString());
+                        b.getBreakId(), difference);
                 continue;
             }
             transition(b, BreakStatus.AUTO_RESOLVED, AuditService.SYSTEM_ACTOR,
-                    "Rounding difference " + b.getDifference().abs().toPlainString()
-                            + " is within tolerance. Resolved automatically.");
+                    "Rounding difference " + difference + " is within tolerance. Resolved automatically.");
             resolved++;
         }
 
@@ -129,8 +132,11 @@ public class BreakService {
                 previous + " -> " + target + ": " + note);
     }
 
-    private static String plain(java.math.BigDecimal value) {
-        return value == null ? "absent" : value.toPlainString();
+    private static String orAbsent(String value) {
+        if (value == null) {
+            return "absent";
+        }
+        return value;
     }
 
 }

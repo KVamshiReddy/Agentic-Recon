@@ -14,6 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -84,5 +85,23 @@ public class ReconciliationRun {
 
     @Column(name = "failure_reason")
     private String failureReason;
+
+    // A copy of the profile settings this run used, so the run stays explainable
+    // after the profile changes. Null for runs made before profiles existed.
+
+    @Column(name = "profile_code")
+    private String profileCode;
+
+    @Column(name = "ledger_scale")
+    private Integer ledgerScale;
+
+    @Column(name = "settlement_scale")
+    private Integer settlementScale;
+
+    @Column(name = "rounding_threshold", precision = 38, scale = 18)
+    private BigDecimal roundingThreshold;
+
+    @Column(name = "critical_threshold", precision = 38, scale = 18)
+    private BigDecimal criticalThreshold;
 
 }

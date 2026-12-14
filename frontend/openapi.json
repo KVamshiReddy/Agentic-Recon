@@ -253,6 +253,83 @@
         "required" : [ "category", "difference", "internalPosition", "matched", "settlementPosition", "symbol" ],
         "type" : "object"
       },
+      "ProfileRequest" : {
+        "properties" : {
+          "actor" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "autoResolveEnabled" : {
+            "type" : "boolean"
+          },
+          "criticalThreshold" : {
+            "type" : "number"
+          },
+          "ledgerScale" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "roundingThreshold" : {
+            "type" : "number"
+          },
+          "settlementRounding" : {
+            "enum" : [ "UP", "DOWN", "CEILING", "FLOOR", "HALF_UP", "HALF_DOWN", "HALF_EVEN", "UNNECESSARY" ],
+            "type" : "string"
+          },
+          "settlementScale" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "actor", "autoResolveEnabled", "criticalThreshold", "ledgerScale", "name", "roundingThreshold", "settlementRounding", "settlementScale" ],
+        "type" : "object"
+      },
+      "ProfileResponse" : {
+        "properties" : {
+          "autoResolveEnabled" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "criticalThreshold" : {
+            "type" : "string"
+          },
+          "ledgerScale" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "roundingThreshold" : {
+            "type" : "string"
+          },
+          "settlementRounding" : {
+            "enum" : [ "UP", "DOWN", "CEILING", "FLOOR", "HALF_UP", "HALF_DOWN", "HALF_EVEN", "UNNECESSARY" ],
+            "type" : "string"
+          },
+          "settlementScale" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "autoResolveEnabled", "code", "criticalThreshold", "ledgerScale", "name", "roundingThreshold", "settlementRounding", "settlementScale", "updatedAt", "updatedBy" ],
+        "type" : "object"
+      },
       "RunResponse" : {
         "properties" : {
           "autoResolved" : {
@@ -275,6 +352,10 @@
             "nullable" : true,
             "type" : "integer"
           },
+          "criticalThreshold" : {
+            "nullable" : true,
+            "type" : "string"
+          },
           "durationMs" : {
             "format" : "int64",
             "nullable" : true,
@@ -284,15 +365,28 @@
             "nullable" : true,
             "type" : "string"
           },
+          "ledgerScale" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
           "missingBreaks" : {
             "format" : "int32",
             "nullable" : true,
             "type" : "integer"
           },
+          "profileCode" : {
+            "nullable" : true,
+            "type" : "string"
+          },
           "roundingBreaks" : {
             "format" : "int32",
             "nullable" : true,
             "type" : "integer"
+          },
+          "roundingThreshold" : {
+            "nullable" : true,
+            "type" : "string"
           },
           "runId" : {
             "type" : "string"
@@ -300,6 +394,11 @@
           "settlementDate" : {
             "format" : "date",
             "type" : "string"
+          },
+          "settlementScale" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
           },
           "startedAt" : {
             "format" : "date-time",
@@ -329,7 +428,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "autoResolved", "breaksDetected", "completedAt", "criticalBreaks", "durationMs", "failureReason", "missingBreaks", "roundingBreaks", "runId", "settlementDate", "startedAt", "status", "superseded", "symbolsCompared", "toleranceBreaks", "tradeDate" ],
+        "required" : [ "autoResolved", "breaksDetected", "completedAt", "criticalBreaks", "criticalThreshold", "durationMs", "failureReason", "ledgerScale", "missingBreaks", "profileCode", "roundingBreaks", "roundingThreshold", "runId", "settlementDate", "settlementScale", "startedAt", "status", "superseded", "symbolsCompared", "toleranceBreaks", "tradeDate" ],
         "type" : "object"
       },
       "SettingsResponse" : {
@@ -351,14 +450,26 @@
             },
             "type" : "array"
           },
+          "ledgerScale" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "roundingThreshold" : {
             "type" : "string"
+          },
+          "settlementRounding" : {
+            "enum" : [ "UP", "DOWN", "CEILING", "FLOOR", "HALF_UP", "HALF_DOWN", "HALF_EVEN", "UNNECESSARY" ],
+            "type" : "string"
+          },
+          "settlementScale" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "zone" : {
             "type" : "string"
           }
         },
-        "required" : [ "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "roundingThreshold", "zone" ],
+        "required" : [ "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementRounding", "settlementScale", "zone" ],
         "type" : "object"
       },
       "Settlement" : {
@@ -557,7 +668,7 @@
     }
   },
   "info" : {
-    "description" : "Fractional-share reconciliation: ledger (8dp) vs T+1 settlement (2dp).",
+    "description" : "Fractional-share reconciliation: internal ledger vs T+1 settlement, at the precision set in the reconciliation profile.",
     "title" : "Agentic Recon API",
     "version" : "v1"
   },
@@ -665,7 +776,7 @@
     },
     "/api/breaks/{breakId}" : {
       "get" : {
-        "operationId" : "get_1",
+        "operationId" : "get_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "breakId",
@@ -883,6 +994,71 @@
         "tags" : [ "position-controller" ]
       }
     },
+    "/api/profile" : {
+      "get" : {
+        "operationId" : "get",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "profile-controller" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "profile-controller" ]
+      }
+    },
+    "/api/profile/history" : {
+      "get" : {
+        "operationId" : "history",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AuditEntryResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "profile-controller" ]
+      }
+    },
     "/api/runs" : {
       "get" : {
         "operationId" : "list_1",
@@ -969,7 +1145,7 @@
     },
     "/api/runs/{runId}" : {
       "get" : {
-        "operationId" : "get",
+        "operationId" : "get_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "runId",

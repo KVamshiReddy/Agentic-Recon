@@ -10,7 +10,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -27,8 +26,9 @@ import java.util.regex.Pattern;
  * MSFT,0.50
  * </pre>
  *
- * The header is required. Quantities must be non-negative with at most two
- * decimal places, because the clearing house settles at 2dp. Each symbol may
+ * The header is required. Quantities must be non-negative with no more decimal
+ * places than the profile's settlementScale, the precision the counterparty
+ * settles at. Each symbol may
  * appear only once. Every problem in the file is reported, with line numbers,
  * rather than stopping at the first, so a bad file can be fixed in one pass.
  * Quoted fields are not supported.
@@ -46,7 +46,7 @@ public final class SettlementCsvParser {
     private SettlementCsvParser() {
     }
 
-    public static List<Row> parse(InputStream input) {
+    public static List<Row> parse(InputStream input, int settlementScale) {
         List<Row> rows = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -77,7 +77,7 @@ public final class SettlementCsvParser {
                     throw new BadRequestException("Settlement file has more than " + MAX_ROWS + " rows");
                 }
 
-                parseRow(line, lineNumber, rows, errors, seen);
+                parseRow(line, lineNumber, settlementScale, rows, errors, seen);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read settlement file", e);
@@ -98,7 +98,7 @@ public final class SettlementCsvParser {
         return rows;
     }
 
-    private static void parseRow(String line, int lineNumber, List<Row> rows,
+    private static void parseRow(String line, int lineNumber, int settlementScale, List<Row> rows,
                                  List<String> errors, Set<String> seen) {
         String[] fields = line.split(",", -1);
         if (fields.length != 2) {
@@ -129,16 +129,16 @@ public final class SettlementCsvParser {
             errors.add("line " + lineNumber + ": settled shares cannot be negative");
             return;
         }
-        if (shares.stripTrailingZeros().scale() > Decimals.SETTLEMENT_SCALE) {
-            errors.add("line " + lineNumber + ": " + quantity + " has more than 2 decimal places");
+        if (Decimals.decimalPlaces(shares) > settlementScale) {
+            errors.add("line " + lineNumber + ": " + quantity + " has more than " + settlementScale + " decimal places");
             return;
         }
-        if (shares.precision() - shares.scale() > 16) {
+        if (shares.precision() - shares.scale() > 20) {
             errors.add("line " + lineNumber + ": " + quantity + " is too large");
             return;
         }
 
-        rows.add(new Row(symbol, shares.setScale(Decimals.SETTLEMENT_SCALE, RoundingMode.UNNECESSARY)));
+        rows.add(new Row(symbol, Decimals.withMinScale(shares, settlementScale)));
     }
 
 }

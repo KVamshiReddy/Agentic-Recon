@@ -4,8 +4,8 @@ import com.agenticrecon.breaks.BreakCategory;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * One symbol's two positions side by side: the 8dp ledger total and the 2dp
- * settled figure. A null side is absent. {@code difference} is ledger minus
+ * One symbol's two positions side by side: the ledger total and the settled
+ * figure, each at its own precision from the profile. A null side is absent. {@code difference} is ledger minus
  * settlement, treating an absent side as zero. {@code category} is what a
  * reconciliation run would classify the difference as, or null when matched.
  */

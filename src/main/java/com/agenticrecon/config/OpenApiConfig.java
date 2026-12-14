@@ -30,7 +30,7 @@ public class OpenApiConfig {
         return new OpenAPI().info(new Info()
                 .title("Agentic Recon API")
                 .version("v1")
-                .description("Fractional-share reconciliation: ledger (8dp) vs T+1 settlement (2dp)."));
+                .description("Fractional-share reconciliation: internal ledger vs T+1 settlement, at the precision set in the reconciliation profile."));
     }
 
     @Bean

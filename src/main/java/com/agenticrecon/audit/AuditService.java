@@ -20,6 +20,7 @@ public class AuditService {
 
     public static final String ENTITY_BREAK = "BREAK";
     public static final String ENTITY_SETTLEMENT = "SETTLEMENT";
+    public static final String ENTITY_PROFILE = "PROFILE";
 
     private final AuditLogRepository auditLogRepository;
     private final TradingCalendar calendar;

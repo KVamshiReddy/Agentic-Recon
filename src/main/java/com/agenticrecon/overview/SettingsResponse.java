@@ -1,5 +1,6 @@
 package com.agenticrecon.overview;
 
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -10,6 +11,9 @@ import java.util.List;
  * @param holidays           configured non-weekend closures, sorted
  * @param roundingThreshold  differences up to this many shares are rounding (plain decimal string)
  * @param criticalThreshold  differences above this many shares are critical (plain decimal string)
+ * @param ledgerScale        decimal places our ledger keeps
+ * @param settlementScale    decimal places the counterparty settles at
+ * @param settlementRounding how the counterparty rounds down to settlementScale
  */
 public record SettingsResponse(
         LocalDate currentTradeDate,
@@ -17,6 +21,9 @@ public record SettingsResponse(
         List<LocalDate> holidays,
         String roundingThreshold,
         String criticalThreshold,
-        boolean autoResolveEnabled
+        boolean autoResolveEnabled,
+        int ledgerScale,
+        int settlementScale,
+        RoundingMode settlementRounding
 ) {
 }

@@ -4,6 +4,8 @@ import com.agenticrecon.breaks.AutoResolutionResult;
 import com.agenticrecon.breaks.BreakService;
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.common.error.ConflictException;
+import com.agenticrecon.profile.ProfileService;
+import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.settlement.SettlementRecordRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +36,7 @@ public class ReconciliationService {
     private final BreakService breakService;
     private final SettlementRecordRepository settlementRecordRepository;
     private final TradingCalendar calendar;
+    private final ProfileService profileService;
 
     private final Set<LocalDate> inProgress = ConcurrentHashMap.newKeySet();
 
@@ -50,9 +53,12 @@ public class ReconciliationService {
         }
 
         try {
-            ReconciliationRun run = runService.start(tradeDate, settlementDate);
+            // Read once, so the whole run uses one set of settings even if the
+            // profile is changed while it is running.
+            ReconciliationProfile profile = profileService.current();
+            ReconciliationRun run = runService.start(tradeDate, settlementDate, profile);
             try {
-                ReconciliationOutcome outcome = worker.reconcile(run.getRunId(), tradeDate);
+                ReconciliationOutcome outcome = worker.reconcile(run.getRunId(), tradeDate, profile);
                 return runService.complete(run.getRunId(), outcome);
             } catch (RuntimeException e) {
                 runService.fail(run.getRunId(), e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -63,14 +69,17 @@ public class ReconciliationService {
         }
     }
 
-    /** Re-runs auto-resolution for a completed run, e.g. after it was disabled during the run. */
+    /**
+     * Re-runs auto-resolution for a completed run, e.g. after it was disabled
+     * during the run. Uses the profile's current rounding threshold.
+     */
     public AutoResolutionResult autoResolve(String runId) {
         ReconciliationRun run = runService.get(runId);
         if (run.getStatus() != RunStatus.COMPLETED) {
             throw new ConflictException("Run " + runId + " is " + run.getStatus()
                     + "; only completed runs can be auto-resolved");
         }
-        return breakService.autoResolve(runId);
+        return breakService.autoResolve(runId, profileService.current());
     }
 
 }

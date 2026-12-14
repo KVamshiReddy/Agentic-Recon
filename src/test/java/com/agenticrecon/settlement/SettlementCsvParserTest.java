@@ -13,8 +13,13 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 class SettlementCsvParserTest {
 
+    /** Parses at 2 decimal places, the default settlement precision. */
     private static List<SettlementCsvParser.Row> parse(String csv) {
-        return SettlementCsvParser.parse(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+        return parse(csv, 2);
+    }
+
+    private static List<SettlementCsvParser.Row> parse(String csv, int settlementScale) {
+        return SettlementCsvParser.parse(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)), settlementScale);
     }
 
     @Test
@@ -71,6 +76,22 @@ class SettlementCsvParserTest {
     void rejectsEmptyFiles() {
         assertThatThrownBy(() -> parse("")).hasMessageContaining("empty");
         assertThatThrownBy(() -> parse("symbol,settled_shares\n")).hasMessageContaining("no positions");
+    }
+
+    @Test
+    void wholeShareSettlementRejectsAnyDecimals() {
+        BadRequestException ex = catchThrowableOfType(BadRequestException.class,
+                () -> parse("symbol,settled_shares\nAAPL,3\nMSFT,1.5\n", 0));
+
+        assertThat(ex.errors()).containsExactly("line 3: 1.5 has more than 0 decimal places");
+    }
+
+    @Test
+    void finerSettlementPrecisionIsAccepted() {
+        List<SettlementCsvParser.Row> rows = parse("symbol,settled_shares\nAAPL,1.234567\nMSFT,2\n", 6);
+
+        assertThat(rows.get(0).settledShares()).hasToString("1.234567");
+        assertThat(rows.get(1).settledShares()).hasToString("2.000000");
     }
 
 }

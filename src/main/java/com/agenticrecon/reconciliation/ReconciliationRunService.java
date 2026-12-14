@@ -2,6 +2,7 @@ package com.agenticrecon.reconciliation;
 
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.common.error.NotFoundException;
+import com.agenticrecon.profile.ReconciliationProfile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -34,13 +35,18 @@ public class ReconciliationRunService {
     private final TradingCalendar calendar;
 
     @Transactional
-    public ReconciliationRun start(LocalDate tradeDate, LocalDate settlementDate) {
+    public ReconciliationRun start(LocalDate tradeDate, LocalDate settlementDate, ReconciliationProfile profile) {
         ReconciliationRun run = runRepository.save(ReconciliationRun.builder()
                 .runId("RUN-" + UUID.randomUUID())
                 .tradeDate(tradeDate)
                 .settlementDate(settlementDate)
                 .status(RunStatus.RUNNING)
                 .startedAt(calendar.now())
+                .profileCode(profile.getCode())
+                .ledgerScale(profile.getLedgerScale())
+                .settlementScale(profile.getSettlementScale())
+                .roundingThreshold(profile.getRoundingThreshold())
+                .criticalThreshold(profile.getCriticalThreshold())
                 .build());
         log.info("Run started: runId={} tradeDate={}", run.getRunId(), tradeDate);
         return run;

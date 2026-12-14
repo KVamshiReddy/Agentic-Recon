@@ -11,16 +11,20 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** A single fill submitted over the API. Decimals are limited to the ledger's NUMERIC(18,8). */
+/**
+ * A single fill submitted over the API. Numbers are limited to what the ledger
+ * columns hold, NUMERIC(38, 18). The share quantity is checked against the
+ * profile's ledgerScale when it is recorded.
+ */
 public record TradeRequest(
         @NotBlank @Size(max = 100) String fillId,
         @NotBlank @Size(max = 100) String userId,
         @NotBlank @Pattern(regexp = TradeRequest.SYMBOL_PATTERN,
                 message = "must be 1-20 upper-case letters, digits or dots, starting with a letter")
         String symbol,
-        @NotNull @Positive @Digits(integer = 10, fraction = 8) BigDecimal shares,
-        @NotNull @Positive @Digits(integer = 10, fraction = 8) BigDecimal price,
-        @NotNull @Positive @Digits(integer = 10, fraction = 8) BigDecimal notional,
+        @NotNull @Positive @Digits(integer = 20, fraction = 18) BigDecimal shares,
+        @NotNull @Positive @Digits(integer = 20, fraction = 18) BigDecimal price,
+        @NotNull @Positive @Digits(integer = 20, fraction = 18) BigDecimal notional,
         @NotNull LocalDate tradeDate
 ) {
 

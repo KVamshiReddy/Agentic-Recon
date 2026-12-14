@@ -4,7 +4,6 @@ import com.agenticrecon.common.error.BadRequestException;
 import com.agenticrecon.config.ReconciliationProperties;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -21,8 +20,7 @@ class TradingCalendarTest {
 
     private static TradingCalendar calendarAt(LocalDate today) {
         Clock clock = Clock.fixed(ZonedDateTime.of(today.atTime(12, 0), NEW_YORK).toInstant(), NEW_YORK);
-        return new TradingCalendar(clock, new ReconciliationProperties(
-                new BigDecimal("0.005"), new BigDecimal("0.10"), true, NEW_YORK, List.of(CHRISTMAS)));
+        return new TradingCalendar(clock, new ReconciliationProperties(NEW_YORK, List.of(CHRISTMAS)));
     }
 
     private final TradingCalendar calendar = calendarAt(LocalDate.of(2026, 12, 9));

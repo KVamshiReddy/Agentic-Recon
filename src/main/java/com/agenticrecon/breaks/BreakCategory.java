@@ -2,7 +2,7 @@ package com.agenticrecon.breaks;
 
 public enum BreakCategory {
 
-    /** |diff| within the rounding tolerance: an artifact of 8dp vs 2dp. */
+    /** |diff| within the rounding tolerance: an artifact of the ledger being more precise than settlement. */
     ROUNDING,
 
     /** Beyond the rounding tolerance but not past the critical threshold. */

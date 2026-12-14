@@ -6,6 +6,8 @@ import com.agenticrecon.common.Decimals;
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.ledger.SymbolPosition;
 import com.agenticrecon.ledger.TradeRecordRepository;
+import com.agenticrecon.profile.ProfileService;
+import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.settlement.SettlementRecord;
 import com.agenticrecon.settlement.SettlementRecordRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,14 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 
 /**
  * Ledger versus settlement for a trade date, without creating a run. Shows the
- * 8dp-versus-2dp gap directly, before any break is recorded.
+ * precision gap (for example 8dp against 2dp) directly, before any break is recorded.
  */
 @RestController
 @RequestMapping("/api/positions")
@@ -36,6 +40,7 @@ public class PositionController {
     private final SettlementRecordRepository settlementRecordRepository;
     private final TradingCalendar calendar;
     private final BreakClassifier classifier;
+    private final ProfileService profileService;
 
     @GetMapping
     @Transactional(readOnly = true)
@@ -43,26 +48,44 @@ public class PositionController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate) {
 
         LocalDate date = calendar.resolveTradeDate(tradeDate);
-        Map<String, BigDecimal> ledger = tradeRecordRepository.sumPositionsByTradeDate(date).stream()
-                .collect(Collectors.toMap(SymbolPosition::symbol, SymbolPosition::shares));
-        Map<String, BigDecimal> settled = settlementRecordRepository.findByTradeDateOrderBySymbol(date).stream()
-                .collect(Collectors.toMap(SettlementRecord::getSymbol, SettlementRecord::getSettledShares));
+        ReconciliationProfile profile = profileService.current();
 
-        TreeSet<String> symbols = new TreeSet<>(ledger.keySet());
+        Map<String, BigDecimal> ledger = new HashMap<>();
+        for (SymbolPosition position : tradeRecordRepository.sumPositionsByTradeDate(date)) {
+            ledger.put(position.symbol(), position.shares());
+        }
+        Map<String, BigDecimal> settled = new HashMap<>();
+        for (SettlementRecord record : settlementRecordRepository.findByTradeDateOrderBySymbol(date)) {
+            settled.put(record.getSymbol(), record.getSettledShares());
+        }
+
+        // Every symbol on either side, in alphabetical order.
+        TreeSet<String> symbols = new TreeSet<>();
+        symbols.addAll(ledger.keySet());
         symbols.addAll(settled.keySet());
 
-        return symbols.stream().map(symbol -> {
+        List<PositionView> result = new ArrayList<>();
+        for (String symbol : symbols) {
             BigDecimal internal = ledger.get(symbol);
             BigDecimal settlement = settled.get(symbol);
-            BigDecimal difference = Decimals.toLedgerScale(internal == null ? BigDecimal.ZERO : internal)
-                    .subtract(Decimals.toLedgerScale(settlement == null ? BigDecimal.ZERO : settlement));
+            BigDecimal difference = classifier.difference(internal, settlement, profile);
             boolean matched = internal != null && settlement != null && difference.signum() == 0;
-            BreakCategory category = classifier.classify(internal, settlement)
-                    .map(BreakClassifier.Classification::category)
-                    .orElse(null);
-            return new PositionView(symbol, Decimals.plain(internal), Decimals.plain(settlement),
-                    difference.toPlainString(), matched, category);
-        }).toList();
+
+            BreakCategory category = null;
+            Optional<BreakClassifier.Classification> classification = classifier.classify(internal, settlement, profile);
+            if (classification.isPresent()) {
+                category = classification.get().category();
+            }
+
+            result.add(new PositionView(
+                    symbol,
+                    Decimals.format(internal, profile.getLedgerScale()),
+                    Decimals.format(settlement, profile.getSettlementScale()),
+                    difference.toPlainString(),
+                    matched,
+                    category));
+        }
+        return result;
     }
 
 }

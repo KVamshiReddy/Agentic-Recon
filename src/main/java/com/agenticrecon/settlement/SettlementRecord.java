@@ -18,7 +18,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * The clearing house view of a position: one row per symbol per trade date, at 2dp.
+ * The clearing house view of a position: one row per symbol per trade date, at
+ * the precision of the profile's settlementScale.
  *
  * Keyed by trade date, the date reconciliation works on. settlement_date is T+1
  * and is kept for reporting; keying on it would make Friday, Saturday and Sunday
@@ -45,7 +46,7 @@ public class SettlementRecord {
     @Column(name = "symbol", nullable = false)
     private String symbol;
 
-    @Column(name = "settled_shares", nullable = false, precision = 18, scale = 2)
+    @Column(name = "settled_shares", nullable = false, precision = 38, scale = 18)
     private BigDecimal settledShares;
 
     @Enumerated(EnumType.STRING)

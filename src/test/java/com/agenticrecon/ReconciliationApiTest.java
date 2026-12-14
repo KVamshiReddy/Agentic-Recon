@@ -300,7 +300,10 @@ class ReconciliationApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.holidays", hasItem("2026-12-25")))
                 .andExpect(jsonPath("$.roundingThreshold").value("0.005"))
                 .andExpect(jsonPath("$.criticalThreshold").value("0.1"))
-                .andExpect(jsonPath("$.autoResolveEnabled").value(true));
+                .andExpect(jsonPath("$.autoResolveEnabled").value(true))
+                .andExpect(jsonPath("$.ledgerScale").value(8))
+                .andExpect(jsonPath("$.settlementScale").value(2))
+                .andExpect(jsonPath("$.settlementRounding").value("HALF_UP"));
     }
 
     @Test

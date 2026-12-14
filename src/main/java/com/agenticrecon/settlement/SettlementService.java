@@ -1,12 +1,13 @@
 package com.agenticrecon.settlement;
 
 import com.agenticrecon.audit.AuditService;
-import com.agenticrecon.common.Decimals;
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.common.error.BadRequestException;
 import com.agenticrecon.common.error.ConflictException;
 import com.agenticrecon.ledger.SymbolPosition;
 import com.agenticrecon.ledger.TradeRecordRepository;
+import com.agenticrecon.profile.ProfileService;
+import com.agenticrecon.profile.ReconciliationProfile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,23 +37,33 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SettlementService {
 
-    static final BigDecimal TOLERANCE_SHIFT = new BigDecimal("0.05");
-    static final BigDecimal CRITICAL_SHIFT = new BigDecimal("1.00");
-    static final BigDecimal PHANTOM_SHARES = new BigDecimal("10.00");
+    /** Quantity settled for a symbol the ledger never traded (MISSING_INTERNAL fault). */
+    static final BigDecimal PHANTOM_SHARES = new BigDecimal("10");
     static final List<String> PHANTOM_SYMBOLS = List.of("ADBE", "CRM", "IBM", "ORCL", "PYPL");
 
     private final SettlementRecordRepository settlementRecordRepository;
     private final TradeRecordRepository tradeRecordRepository;
     private final TradingCalendar calendar;
     private final AuditService auditService;
+    private final ProfileService profileService;
 
     /**
-     * Simulates the clearing house: each symbol's ledger position, rounded to 2dp
-     * HALF_UP. Without faults, that rounding is the only source of breaks.
+     * Simulates the clearing house: each symbol's ledger position, rounded to the
+     * profile's settlementScale with its settlementRounding (for example 2dp
+     * HALF_UP). Without faults, that rounding is the only source of breaks.
      */
     @Transactional
     public SettlementResult generate(LocalDate tradeDate, boolean replace, FaultPlan faults) {
         LocalDate settlementDate = calendar.settlementDateFor(tradeDate);
+        ReconciliationProfile profile = profileService.current();
+        int settlementScale = profile.getSettlementScale();
+        BigDecimal toleranceShift = toleranceShift(profile);
+        BigDecimal criticalShift = criticalShift(profile);
+        if (faults.tolerance() > 0 && toleranceShift == null) {
+            throw new BadRequestException("A TOLERANCE_EXCEEDED fault cannot be injected with this profile: no "
+                    + settlementScale + "-decimal shift lands between the rounding and critical thresholds");
+        }
+
         List<SymbolPosition> positions = tradeRecordRepository.sumPositionsByTradeDate(tradeDate);
 
         if (positions.isEmpty()) {
@@ -78,25 +89,26 @@ public class SettlementService {
 
         for (int i = 0; i < positions.size(); i++) {
             SymbolPosition position = positions.get(i);
-            BigDecimal settled = position.shares().setScale(Decimals.SETTLEMENT_SCALE, RoundingMode.HALF_UP);
+            BigDecimal settled = position.shares().setScale(settlementScale, profile.getSettlementRounding());
 
             if (i < faults.missing()) {
                 injected.add("MISSING_SETTLEMENT: " + position.symbol() + " left out");
                 continue;
             }
             if (i < faults.missing() + faults.tolerance()) {
-                settled = settled.add(TOLERANCE_SHIFT);
-                injected.add("TOLERANCE_EXCEEDED: " + position.symbol() + " +" + TOLERANCE_SHIFT);
+                settled = settled.add(toleranceShift);
+                injected.add("TOLERANCE_EXCEEDED: " + position.symbol() + " +" + toleranceShift.toPlainString());
             } else if (i < faults.ledgerSymbolsNeeded()) {
-                settled = settled.add(CRITICAL_SHIFT);
-                injected.add("CRITICAL: " + position.symbol() + " +" + CRITICAL_SHIFT);
+                settled = settled.add(criticalShift);
+                injected.add("CRITICAL: " + position.symbol() + " +" + criticalShift.toPlainString());
             }
             records.add(record(tradeDate, settlementDate, position.symbol(), settled, SettlementSource.SIMULATED));
         }
 
+        BigDecimal phantomShares = PHANTOM_SHARES.setScale(settlementScale);
         for (String symbol : phantomCandidates.subList(0, faults.phantom())) {
-            records.add(record(tradeDate, settlementDate, symbol, PHANTOM_SHARES, SettlementSource.SIMULATED));
-            injected.add("MISSING_INTERNAL: " + symbol + " " + PHANTOM_SHARES + " never traded");
+            records.add(record(tradeDate, settlementDate, symbol, phantomShares, SettlementSource.SIMULATED));
+            injected.add("MISSING_INTERNAL: " + symbol + " " + phantomShares.toPlainString() + " never traded");
         }
 
         settlementRecordRepository.saveAll(records);
@@ -121,7 +133,7 @@ public class SettlementService {
 
         List<SettlementCsvParser.Row> rows;
         try {
-            rows = SettlementCsvParser.parse(file.getInputStream());
+            rows = SettlementCsvParser.parse(file.getInputStream(), profileService.current().getSettlementScale());
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read uploaded settlement file", e);
         }
@@ -145,6 +157,35 @@ public class SettlementService {
 
     public List<SettlementRecord> forTradeDate(LocalDate tradeDate) {
         return settlementRecordRepository.findByTradeDateOrderBySymbol(tradeDate);
+    }
+
+    /**
+     * The amount added to a settled quantity to make a TOLERANCE_EXCEEDED break:
+     * halfway between the two thresholds, at the settlement precision. Null when
+     * the settlement precision is too coarse to land between them.
+     *
+     * The leftover from rounding is added on top of the shift, so the margin on
+     * each side must cover it: half a unit of the last settled decimal place.
+     */
+    private static BigDecimal toleranceShift(ReconciliationProfile profile) {
+        BigDecimal rounding = profile.getRoundingThreshold();
+        BigDecimal critical = profile.getCriticalThreshold();
+        BigDecimal halfway = rounding.add(critical).divide(BigDecimal.valueOf(2));
+        BigDecimal shift = halfway.setScale(profile.getSettlementScale(), RoundingMode.HALF_UP);
+
+        BigDecimal maxRoundingLeftover = new BigDecimal("0.5").movePointLeft(profile.getSettlementScale());
+        BigDecimal smallest = shift.subtract(maxRoundingLeftover);
+        BigDecimal largest = shift.add(maxRoundingLeftover);
+        if (smallest.compareTo(rounding) <= 0 || largest.compareTo(critical) > 0) {
+            return null;
+        }
+        return shift;
+    }
+
+    /** The amount added to make a CRITICAL break: ten times the critical threshold, at the settlement precision. */
+    private static BigDecimal criticalShift(ReconciliationProfile profile) {
+        BigDecimal shift = profile.getCriticalThreshold().multiply(BigDecimal.TEN);
+        return shift.setScale(profile.getSettlementScale(), RoundingMode.UP);
     }
 
     private int clearExisting(LocalDate tradeDate, boolean replace) {

@@ -182,7 +182,10 @@ GET  /api/settlements?tradeDate=
 ```
 GET  /api/positions?tradeDate=
 GET  /api/overview?tradeDate=                        dashboard summary for one trade date
-GET  /api/settings                                    current trade date, holidays, thresholds
+GET  /api/settings                                    current trade date, holidays, thresholds, scales
+GET  /api/profile                                     the reconciliation profile (precision, rounding, thresholds)
+PUT  /api/profile                                     change it (audited)
+GET  /api/profile/history                             every change made to the profile
 ```
 
 **Runs**
@@ -211,22 +214,38 @@ AAPL,12.34
 MSFT,0.50
 ```
 
-The header is required. Quantities must be non-negative with at most 2 decimal places, and each symbol may appear only once. Every bad line is reported at once, with its line number.
+The header is required. Quantities must be non-negative with no more decimal places than the profile's `settlementScale` (2 by default), and each symbol may appear only once. Every bad line is reported at once, with its line number.
 
 ---
 
 ## Configuration
 
+The calendar is set in `application.yml`:
+
 ```yaml
 reconciliation:
-  rounding-threshold: 0.00500000        # |diff| ≤ this → ROUNDING, auto-resolvable
-  critical-break-threshold: 0.10000000  # |diff| > this → CRITICAL (must be above rounding-threshold)
-  auto-resolve-enabled: true            # false → ROUNDING breaks stay DETECTED until resolved by hand
   zone: America/New_York                # decides "today"
   holidays: [2026-12-25, 2027-01-01]    # skipped by T+1, rejected as trade dates
 ```
 
-Invalid settings stop the application at startup with a clear message.
+Precision, rounding and thresholds live in the **reconciliation profile**, stored in the database (table `reconciliation_profiles`, created by `V2__precision_profile.sql`). Read it with `GET /api/profile` and change it with `PUT /api/profile`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ledgerScale` | 8 | decimal places our ledger keeps (0–18); a fill with more is rejected |
+| `settlementScale` | 2 | decimal places the counterparty settles at (0–18) |
+| `settlementRounding` | HALF_UP | how the counterparty rounds to `settlementScale` (any `RoundingMode` except UNNECESSARY) |
+| `roundingThreshold` | 0.005 | \|diff\| ≤ this → ROUNDING, auto-resolvable |
+| `criticalThreshold` | 0.1 | \|diff\| > this → CRITICAL (must be above `roundingThreshold`) |
+| `autoResolveEnabled` | true | false → ROUNDING breaks stay DETECTED until resolved by hand |
+
+```bash
+curl -X PUT localhost:8080/api/profile -H 'Content-Type: application/json' -d '{
+  "name":"6dp broker","ledgerScale":6,"settlementScale":2,"settlementRounding":"DOWN",
+  "roundingThreshold":0.01,"criticalThreshold":0.5,"autoResolveEnabled":true,"actor":"ops"}'
+```
+
+A change applies from then on. Data already recorded is never rounded, every change is audited (`GET /api/profile/history`), and each run stores a copy of the settings it used.
 
 ---
 
@@ -258,6 +277,8 @@ src/main/java/com/agenticrecon/
 ├── ingest/          TradeController, TradeSimulator, request/response types
 ├── ledger/          TradeEvent, TradeRecord, LedgerService, TradeRecordRepository
 ├── overview/        OverviewController (/api/overview, /api/settings)
+├── profile/         ReconciliationProfile (precision, rounding, thresholds), ProfileService,
+│                    ProfileController (/api/profile), request/response types
 ├── reconciliation/  ReconciliationService, ReconciliationWorker, ReconciliationRunService,
 │                    RunController, PositionController, run types
 └── settlement/      SettlementService (generate + faults, upload), SettlementCsvParser,
@@ -265,7 +286,7 @@ src/main/java/com/agenticrecon/
 
 src/main/resources/
 ├── application.yml
-└── db/migration/V1__create_schema.sql
+└── db/migration/    V1__create_schema.sql, V2__precision_profile.sql
 
 src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest

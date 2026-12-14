@@ -59,13 +59,13 @@ public class Break {
     @Column(name = "symbol", nullable = false)
     private String symbol;
 
-    @Column(name = "internal_position", precision = 18, scale = 8)
+    @Column(name = "internal_position", precision = 38, scale = 18)
     private BigDecimal internalPosition;
 
-    @Column(name = "settlement_position", precision = 18, scale = 2)
+    @Column(name = "settlement_position", precision = 38, scale = 18)
     private BigDecimal settlementPosition;
 
-    @Column(name = "difference", nullable = false, precision = 18, scale = 8)
+    @Column(name = "difference", nullable = false, precision = 38, scale = 18)
     private BigDecimal difference;
 
     @Enumerated(EnumType.STRING)

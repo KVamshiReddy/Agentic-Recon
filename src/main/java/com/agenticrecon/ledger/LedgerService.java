@@ -2,6 +2,9 @@ package com.agenticrecon.ledger;
 
 import com.agenticrecon.common.Decimals;
 import com.agenticrecon.common.TradingCalendar;
+import com.agenticrecon.common.error.BadRequestException;
+import com.agenticrecon.profile.ProfileService;
+import com.agenticrecon.profile.ReconciliationProfile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -29,9 +32,17 @@ public class LedgerService {
 
     private final TradeRecordRepository tradeRecordRepository;
     private final TradingCalendar calendar;
+    private final ProfileService profileService;
 
     public RecordResult record(TradeEvent event) {
         calendar.requireBusinessDay(event.tradeDate());
+
+        ReconciliationProfile profile = profileService.current();
+        int ledgerScale = profile.getLedgerScale();
+        if (Decimals.decimalPlaces(event.shares()) > ledgerScale) {
+            throw new BadRequestException("shares " + event.shares().toPlainString() + " has more than "
+                    + ledgerScale + " decimal places, the ledger precision of profile " + profile.getCode());
+        }
 
         if (tradeRecordRepository.existsByFillIdAndTradeDate(event.fillId(), event.tradeDate())) {
             log.warn("Duplicate fill skipped: fillId={} tradeDate={}", event.fillId(), event.tradeDate());
@@ -42,9 +53,9 @@ public class LedgerService {
                 .fillId(event.fillId())
                 .userId(event.userId())
                 .symbol(event.symbol())
-                .shares(Decimals.toLedgerScale(event.shares()))
-                .price(Decimals.toLedgerScale(event.price()))
-                .notional(Decimals.toLedgerScale(event.notional()))
+                .shares(event.shares())
+                .price(event.price())
+                .notional(event.notional())
                 .tradeDate(event.tradeDate())
                 .createdAt(calendar.now())
                 .build();

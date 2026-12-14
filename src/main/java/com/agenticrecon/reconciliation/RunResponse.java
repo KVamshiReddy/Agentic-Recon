@@ -2,6 +2,7 @@ package com.agenticrecon.reconciliation;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -21,7 +22,12 @@ public record RunResponse(
         LocalDateTime startedAt,
         @Schema(nullable = true) LocalDateTime completedAt,
         @Schema(nullable = true) Long durationMs,
-        @Schema(nullable = true) String failureReason
+        @Schema(nullable = true) String failureReason,
+        @Schema(nullable = true) String profileCode,
+        @Schema(nullable = true) Integer ledgerScale,
+        @Schema(nullable = true) Integer settlementScale,
+        @Schema(nullable = true) String roundingThreshold,
+        @Schema(nullable = true) String criticalThreshold
 ) {
 
     public static RunResponse from(ReconciliationRun r) {
@@ -41,7 +47,19 @@ public record RunResponse(
                 r.getStartedAt(),
                 r.getCompletedAt(),
                 r.getDurationMs(),
-                r.getFailureReason());
+                r.getFailureReason(),
+                r.getProfileCode(),
+                r.getLedgerScale(),
+                r.getSettlementScale(),
+                plain(r.getRoundingThreshold()),
+                plain(r.getCriticalThreshold()));
+    }
+
+    private static String plain(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        return value.stripTrailingZeros().toPlainString();
     }
 
 }

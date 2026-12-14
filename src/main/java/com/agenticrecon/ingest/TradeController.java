@@ -5,6 +5,8 @@ import com.agenticrecon.ledger.LedgerService;
 import com.agenticrecon.ledger.LedgerService.RecordResult;
 import com.agenticrecon.ledger.TradeRecord;
 import com.agenticrecon.ledger.TradeRecordRepository;
+import com.agenticrecon.profile.ProfileService;
+import com.agenticrecon.profile.ReconciliationProfile;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -39,6 +41,7 @@ public class TradeController {
     private final TradeSimulator tradeSimulator;
     private final TradeRecordRepository tradeRecordRepository;
     private final TradingCalendar calendar;
+    private final ProfileService profileService;
 
     /** Record one fill. 201 when written, 200 when it was already in the ledger. */
     @PostMapping
@@ -66,7 +69,8 @@ public class TradeController {
         Page<TradeRecord> page = symbol == null
                 ? tradeRecordRepository.findByTradeDate(date, pageable)
                 : tradeRecordRepository.findByTradeDateAndSymbol(date, symbol, pageable);
-        return page.map(TradeResponse::from);
+        ReconciliationProfile profile = profileService.current();
+        return page.map(record -> TradeResponse.from(record, profile));
     }
 
 }

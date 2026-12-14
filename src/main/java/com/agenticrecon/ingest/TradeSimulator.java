@@ -3,6 +3,7 @@ package com.agenticrecon.ingest;
 import com.agenticrecon.ledger.LedgerService;
 import com.agenticrecon.ledger.LedgerService.RecordResult;
 import com.agenticrecon.ledger.TradeEvent;
+import com.agenticrecon.profile.ProfileService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -18,9 +19,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * Generates notional-denominated fractional fills and records them in the ledger.
  *
  * A real fill arrives as "$50 of AAPL", not "0.26 shares": the share count is
- * derived, and that division at 8dp is what makes the quantity impossible to
- * represent at the 2dp the clearing house settles on. Reproducing that order of
- * operations is the whole point of the simulator.
+ * derived, and that division at the ledger's precision is what makes the quantity
+ * impossible to represent at the coarser precision the clearing house settles
+ * on. Reproducing that order of operations is the whole point of the simulator.
  */
 @Service
 @RequiredArgsConstructor
@@ -45,11 +46,13 @@ public class TradeSimulator {
     );
 
     private final LedgerService ledgerService;
+    private final ProfileService profileService;
 
     public SimulationResult simulate(int count, LocalDate tradeDate) {
+        int ledgerScale = profileService.current().getLedgerScale();
         int recorded = 0;
         for (int i = 0; i < count; i++) {
-            if (ledgerService.record(randomFill(tradeDate)) == RecordResult.RECORDED) {
+            if (ledgerService.record(randomFill(tradeDate, ledgerScale)) == RecordResult.RECORDED) {
                 recorded++;
             }
         }
@@ -57,13 +60,18 @@ public class TradeSimulator {
         return new SimulationResult(tradeDate, count, recorded, count - recorded);
     }
 
-    private TradeEvent randomFill(LocalDate tradeDate) {
+    private TradeEvent randomFill(LocalDate tradeDate, int ledgerScale) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         Instrument instrument = INSTRUMENTS.get(random.nextInt(INSTRUMENTS.size()));
 
-        // Dollar amounts are whole cents; the share quantity is what carries 8dp.
+        // Dollar amounts are whole cents; the share quantity carries the ledger's precision.
         BigDecimal notional = BigDecimal.valueOf(random.nextLong(100, 50_000), 2);
-        BigDecimal shares = notional.divide(instrument.price(), 8, RoundingMode.HALF_UP);
+        BigDecimal shares = notional.divide(instrument.price(), ledgerScale, RoundingMode.HALF_UP);
+        // A coarse ledger (e.g. whole shares) can round a small order to nothing.
+        // Record the smallest quantity the ledger can hold instead.
+        if (shares.signum() == 0) {
+            shares = BigDecimal.ONE.movePointLeft(ledgerScale);
+        }
 
         return new TradeEvent(
                 "fill_" + UUID.randomUUID(),

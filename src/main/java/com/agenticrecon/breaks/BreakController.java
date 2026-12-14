@@ -1,6 +1,9 @@
 package com.agenticrecon.breaks;
 
 import com.agenticrecon.audit.AuditEntryResponse;
+import com.agenticrecon.audit.AuditLog;
+import com.agenticrecon.profile.ProfileService;
+import com.agenticrecon.profile.ReconciliationProfile;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -28,6 +32,7 @@ import java.util.Set;
 public class BreakController {
 
     private final BreakService breakService;
+    private final ProfileService profileService;
 
     /**
      * Search breaks. Every filter is optional. {@code status} may be repeated
@@ -52,17 +57,22 @@ public class BreakController {
             statuses.addAll(BreakStatus.OPEN);
         }
         BreakFilter filter = new BreakFilter(statuses, category, symbol, runId, tradeDate);
-        return breakService.search(filter, pageable).map(BreakResponse::from);
+        ReconciliationProfile profile = profileService.current();
+        return breakService.search(filter, pageable).map(b -> BreakResponse.from(b, profile));
     }
 
     @GetMapping("/{breakId}")
     public BreakResponse get(@PathVariable String breakId) {
-        return BreakResponse.from(breakService.get(breakId));
+        return BreakResponse.from(breakService.get(breakId), profileService.current());
     }
 
     @GetMapping("/{breakId}/audit")
     public List<AuditEntryResponse> audit(@PathVariable String breakId) {
-        return breakService.auditTrail(breakId).stream().map(AuditEntryResponse::from).toList();
+        List<AuditEntryResponse> result = new ArrayList<>();
+        for (AuditLog entry : breakService.auditTrail(breakId)) {
+            result.add(AuditEntryResponse.from(entry));
+        }
+        return result;
     }
 
     @PostMapping("/{breakId}/review")
@@ -81,7 +91,8 @@ public class BreakController {
     }
 
     private BreakResponse act(String breakId, BreakStatus target, BreakActionRequest request) {
-        return BreakResponse.from(breakService.act(breakId, target, request.actor().strip(), request.note().strip()));
+        Break b = breakService.act(breakId, target, request.actor().strip(), request.note().strip());
+        return BreakResponse.from(b, profileService.current());
     }
 
 }

@@ -49,14 +49,10 @@ server:
   # be reachable from the network. Change to 0.0.0.0 only behind real auth.
   address: 127.0.0.1
 
+# Precision (decimal places on each side), rounding and the break thresholds
+# are not set here: they live in the reconciliation profile in the database.
+# Read it with GET /api/profile, change it with PUT /api/profile.
 reconciliation:
-  # |diff| <= rounding-threshold            -> ROUNDING, auto-resolvable
-  # rounding < |diff| <= critical           -> TOLERANCE_EXCEEDED, needs review
-  # |diff| > critical-break-threshold       -> CRITICAL, escalated
-  rounding-threshold: 0.00500000
-  critical-break-threshold: 0.10000000
-  # When true, each run auto-resolves its ROUNDING breaks as its last step.
-  auto-resolve-enabled: true
   # Market time zone: decides "today" for default trade dates.
   zone: America/New_York
   # Non-weekend dates with no trading or settlement (T+1 skips them).
