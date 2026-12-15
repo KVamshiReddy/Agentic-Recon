@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -21,7 +22,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * change shows up in git. The next build regenerates the frontend types from
  * it, and the TypeScript compiler then flags every screen the change breaks.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:api-test" + ApiTestSupport.H2_OPTIONS)
+@SpringBootTest(properties = "test.database=api-test")
+@Import(TestcontainersConfiguration.class)
 class OpenApiSnapshotTest extends ApiTestSupport {
 
     private static final Path SNAPSHOT = Path.of("frontend", "openapi.json");

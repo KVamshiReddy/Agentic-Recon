@@ -2,19 +2,14 @@ spring:
   application:
     name: agentic-recon
 
-  # Embedded H2, stored on disk under ./data - no database server needed.
-  # Delete ./data to start from an empty database.
+  # PostgreSQL. The password comes from the DB_PASSWORD environment variable
+  # and is never stored in this file. Host, port, database and user can be
+  # changed the same way (DB_URL, DB_USERNAME).
+  # No PostgreSQL? Run with the "h2" profile instead (see the end of this file).
   datasource:
-    url: jdbc:h2:file:./data/agentic_recon;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
-    username: sa
-    password:
-    driver-class-name: org.h2.Driver
-
-  # Browser SQL console at /h2-console.
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/agentic_recon}
+    username: ${DB_USERNAME:agentic_recon}
+    password: ${DB_PASSWORD:}
 
   jpa:
     hibernate:
@@ -59,3 +54,22 @@ reconciliation:
   holidays:
     - 2026-12-25
     - 2027-01-01
+
+---
+# Fallback without a database server: embedded H2, stored on disk under ./data.
+#   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"
+#   java -jar target/agentic-recon-0.0.1-SNAPSHOT.jar --spring.profiles.active=h2
+# Delete ./data to start from an empty database.
+spring:
+  config:
+    activate:
+      on-profile: h2
+  datasource:
+    url: jdbc:h2:file:./data/agentic_recon;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
+    username: sa
+    password:
+  # Browser SQL console at /h2-console.
+  h2:
+    console:
+      enabled: true
+      path: /h2-console

@@ -13,14 +13,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Shared helpers for tests that drive the real HTTP API against an in-memory
- * database. Test classes share one database per Spring context, so every test
- * uses its own trade date and never depends on another test's data.
+ * Shared helpers for tests that drive the real HTTP API against a throwaway
+ * PostgreSQL (see TestcontainersConfiguration). Test classes share one
+ * database per Spring context, so every test uses its own trade date and
+ * never depends on another test's data.
  */
 @AutoConfigureMockMvc
 public abstract class ApiTestSupport {
-
-    protected static final String H2_OPTIONS = ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1";
 
     @Autowired
     protected MockMvc mvc;

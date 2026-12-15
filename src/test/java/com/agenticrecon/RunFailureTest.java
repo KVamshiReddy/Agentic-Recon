@@ -4,6 +4,7 @@ import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.reconciliation.ReconciliationWorker;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.time.LocalDate;
@@ -22,7 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * A run whose reconciliation step fails must be recorded as FAILED, must save
  * no breaks, and must not block the next run for the same date.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:failure-test" + ApiTestSupport.H2_OPTIONS)
+@SpringBootTest(properties = "test.database=failure-test")
+@Import(TestcontainersConfiguration.class)
 class RunFailureTest extends ApiTestSupport {
 
     @MockitoSpyBean

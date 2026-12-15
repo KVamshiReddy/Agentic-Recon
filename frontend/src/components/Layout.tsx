@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
-  Database,
   House,
   LogOut,
   GitCompareArrows,
@@ -121,7 +120,6 @@ export function Layout() {
         </nav>
         <div className="space-y-0.5 border-t border-line px-3 py-3">
           <ExternalLink href="/swagger-ui.html" icon={BookOpen} label="API docs" />
-          <ExternalLink href="/h2-console" icon={Database} label="H2 console" />
           <div className="px-2.5 pt-2">
             <ThemeToggle />
           </div>

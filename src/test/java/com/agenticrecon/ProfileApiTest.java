@@ -2,6 +2,7 @@ package com.agenticrecon;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -21,7 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * These tests change the profile, so they run against their own database and
  * never affect the other API tests. Each test sets the profile it needs first.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:profile-test" + ApiTestSupport.H2_OPTIONS)
+@SpringBootTest(properties = "test.database=profile-test")
+@Import(TestcontainersConfiguration.class)
 class ProfileApiTest extends ApiTestSupport {
 
     private void setProfile(int ledgerScale, int settlementScale, String rounding,

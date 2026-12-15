@@ -19,10 +19,29 @@ Across many fills those deltas have to be detected, classified, auto-resolved wh
 
 ## Running it
 
+The app uses **PostgreSQL**. Once, create its database and user (pgAdmin, or `psql -U postgres`):
+
+```sql
+CREATE USER agentic_recon WITH PASSWORD 'choose-a-password';
+CREATE DATABASE agentic_recon OWNER agentic_recon;
+```
+
+and give the app the password through an environment variable (PowerShell; reopen the terminal afterwards):
+
+```powershell
+[Environment]::SetEnvironmentVariable("DB_PASSWORD", "choose-a-password", "User")
+```
+
+`DB_URL` (default `jdbc:postgresql://localhost:5432/agentic_recon`) and `DB_USERNAME` (default `agentic_recon`) can be overridden the same way. Flyway creates the tables on first start.
+
 ```bash
 ./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-./mvnw test                     # 56 backend + 33 frontend tests, in-memory database
+./mvnw test                     # 56 backend + 33 frontend tests; needs Docker running
 ```
+
+**Tests** start their own throwaway PostgreSQL in Docker (Testcontainers), so Docker Desktop must be running. They never touch your database.
+
+**No PostgreSQL?** Run on embedded H2 instead, stored in `./data/`: `mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"`. The H2 console is then at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/agentic_recon`, user `sa`, empty password).
 
 Then open **http://localhost:8080**. The first build downloads Node into `target/` (cached in `~/.m2` afterwards) to build the UI; you don't need Node installed. For a backend-only build, add `-Dskip.npm -Dskip.installnodenpm`.
 
@@ -30,9 +49,9 @@ Then open **http://localhost:8080**. The first build downloads Node into `target
 |---|---|
 | Dashboard | http://localhost:8080 |
 | Swagger UI | http://localhost:8080/swagger-ui.html |
-| H2 console | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/agentic_recon`, user `sa`, empty password) |
+| Database | pgAdmin → database `agentic_recon` |
 
-The database lives in `./data/`. Delete that folder to start from empty. The server listens on `127.0.0.1` only, because the API has no authentication.
+To start from empty, drop and recreate the `agentic_recon` database (or, on H2, delete `./data/`). The server listens on `127.0.0.1` only, because the API has no authentication.
 
 ### Walk the flow
 
@@ -260,7 +279,7 @@ These are deliberately left to build by hand, as learning projects. The code has
 - **Monitoring:** run and break metrics (Micrometer/Actuator), dashboards, alerting on `FAILED` runs and ageing breaks.
 - **Agentic tool calling:** an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. The audit log's `actor` field already records who acted.
 - **Frontend:** an operations view over open breaks.
-- **PostgreSQL profile:** production database with `trade_date` partitioning.
+- **PostgreSQL partitioning:** range-partition `trade_records` by `trade_date` once volumes grow.
 - **Authentication and multi-tenancy:** needed before the API listens on anything other than localhost. The UI side is done (login screen, signed-in user, CSRF, 401 handling); see [`frontend/AUTH.md`](frontend/AUTH.md) for the endpoints the backend must provide and how to try the screens with a mock.
 
 ---
