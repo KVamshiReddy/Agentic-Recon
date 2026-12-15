@@ -2,6 +2,7 @@ package com.agenticrecon.breaks;
 
 import com.agenticrecon.audit.AuditEntryResponse;
 import com.agenticrecon.audit.AuditLog;
+import com.agenticrecon.auth.SignedInUser;
 import com.agenticrecon.profile.ProfileService;
 import com.agenticrecon.profile.ReconciliationProfile;
 import jakarta.validation.Valid;
@@ -12,6 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,6 +43,7 @@ public class BreakController {
      */
     @GetMapping
     public Page<BreakResponse> search(
+            @AuthenticationPrincipal SignedInUser user,
             @RequestParam(required = false) List<BreakStatus> status,
             @RequestParam(defaultValue = "false") boolean open,
             @RequestParam(required = false) BreakCategory category,
@@ -56,43 +59,59 @@ public class BreakController {
         if (open) {
             statuses.addAll(BreakStatus.OPEN);
         }
-        BreakFilter filter = new BreakFilter(statuses, category, symbol, runId, tradeDate);
-        ReconciliationProfile profile = profileService.current();
+        BreakFilter filter = new BreakFilter(user.companyId(), statuses, category, symbol, runId, tradeDate);
+        ReconciliationProfile profile = profileService.current(user.companyId());
         return breakService.search(filter, pageable).map(b -> BreakResponse.from(b, profile));
     }
 
     @GetMapping("/{breakId}")
-    public BreakResponse get(@PathVariable String breakId) {
-        return BreakResponse.from(breakService.get(breakId), profileService.current());
+    public BreakResponse get(@AuthenticationPrincipal SignedInUser user, @PathVariable String breakId) {
+        Break b = breakService.get(user.companyId(), breakId);
+        return BreakResponse.from(b, profileService.current(user.companyId()));
     }
 
     @GetMapping("/{breakId}/audit")
-    public List<AuditEntryResponse> audit(@PathVariable String breakId) {
+    public List<AuditEntryResponse> audit(@AuthenticationPrincipal SignedInUser user,
+                                          @PathVariable String breakId) {
         List<AuditEntryResponse> result = new ArrayList<>();
-        for (AuditLog entry : breakService.auditTrail(breakId)) {
+        for (AuditLog entry : breakService.auditTrail(user.companyId(), breakId)) {
             result.add(AuditEntryResponse.from(entry));
         }
         return result;
     }
 
+    /** Adds a note to the audit trail without changing the status. Open to agents. */
+    @PostMapping("/{breakId}/notes")
+    public BreakResponse note(@AuthenticationPrincipal SignedInUser user, @PathVariable String breakId,
+                              @Valid @RequestBody BreakActionRequest request) {
+        Break b = breakService.addNote(user.companyId(), breakId, user.actor(), request.note().strip());
+        return BreakResponse.from(b, profileService.current(user.companyId()));
+    }
+
+    /** Open to agents. */
     @PostMapping("/{breakId}/review")
-    public BreakResponse review(@PathVariable String breakId, @Valid @RequestBody BreakActionRequest request) {
-        return act(breakId, BreakStatus.UNDER_REVIEW, request);
+    public BreakResponse review(@AuthenticationPrincipal SignedInUser user, @PathVariable String breakId,
+                                @Valid @RequestBody BreakActionRequest request) {
+        return act(user, breakId, BreakStatus.UNDER_REVIEW, request);
     }
 
+    /** Open to agents. */
     @PostMapping("/{breakId}/escalate")
-    public BreakResponse escalate(@PathVariable String breakId, @Valid @RequestBody BreakActionRequest request) {
-        return act(breakId, BreakStatus.ESCALATED, request);
+    public BreakResponse escalate(@AuthenticationPrincipal SignedInUser user, @PathVariable String breakId,
+                                  @Valid @RequestBody BreakActionRequest request) {
+        return act(user, breakId, BreakStatus.ESCALATED, request);
     }
 
+    /** People only (OPERATOR or ADMIN): an agent never makes the final call on a break. */
     @PostMapping("/{breakId}/close")
-    public BreakResponse close(@PathVariable String breakId, @Valid @RequestBody BreakActionRequest request) {
-        return act(breakId, BreakStatus.CLOSED, request);
+    public BreakResponse close(@AuthenticationPrincipal SignedInUser user, @PathVariable String breakId,
+                               @Valid @RequestBody BreakActionRequest request) {
+        return act(user, breakId, BreakStatus.CLOSED, request);
     }
 
-    private BreakResponse act(String breakId, BreakStatus target, BreakActionRequest request) {
-        Break b = breakService.act(breakId, target, request.actor().strip(), request.note().strip());
-        return BreakResponse.from(b, profileService.current());
+    private BreakResponse act(SignedInUser user, String breakId, BreakStatus target, BreakActionRequest request) {
+        Break b = breakService.act(user.companyId(), breakId, target, user.actor(), request.note().strip());
+        return BreakResponse.from(b, profileService.current(user.companyId()));
     }
 
 }

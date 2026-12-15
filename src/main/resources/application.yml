@@ -38,11 +38,25 @@ springdoc:
     version: openapi_3_0
   default-produces-media-type: application/json
 
+# The first person, created at the very first start when there are no users.
+# Without ADMIN_PASSWORD a random password is generated and logged once.
+security:
+  bootstrap-admin:
+    username: ${ADMIN_USERNAME:admin}
+    password: ${ADMIN_PASSWORD:}
+
 server:
   port: 8080
-  # Listen on this machine only. The API has no authentication, so it must not
-  # be reachable from the network. Change to 0.0.0.0 only behind real auth.
+  # Listen on this machine only. Everything needs a sign-in or an API key, but
+  # passwords and keys must only travel over HTTPS: put the app behind an HTTPS
+  # proxy before changing this to 0.0.0.0.
   address: 127.0.0.1
+  servlet:
+    session:
+      # Signed out after this long without a request.
+      timeout: 8h
+      cookie:
+        same-site: lax
 
 # Precision (decimal places on each side), rounding and the break thresholds
 # are not set here: they live in the reconciliation profile in the database.

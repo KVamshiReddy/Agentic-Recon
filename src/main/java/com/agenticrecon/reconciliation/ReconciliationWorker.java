@@ -51,11 +51,12 @@ public class ReconciliationWorker {
         LocalDateTime detectedAt = calendar.now();
 
         Map<String, BigDecimal> ledger = new HashMap<>();
-        for (SymbolPosition position : tradeRecordRepository.sumPositionsByTradeDate(tradeDate)) {
+        Long companyId = profile.getCompanyId();
+        for (SymbolPosition position : tradeRecordRepository.sumPositionsByTradeDate(companyId, tradeDate)) {
             ledger.put(position.symbol(), position.shares());
         }
         Map<String, BigDecimal> settled = new HashMap<>();
-        for (SettlementRecord record : settlementRecordRepository.findByTradeDateOrderBySymbol(tradeDate)) {
+        for (SettlementRecord record : settlementRecordRepository.findByCompanyIdAndTradeDateOrderBySymbol(companyId, tradeDate)) {
             settled.put(record.getSymbol(), record.getSettledShares());
         }
 
@@ -74,6 +75,7 @@ public class ReconciliationWorker {
             }
             BreakClassifier.Classification c = result.get();
             Break b = Break.builder()
+                    .companyId(companyId)
                     .breakId("BRK-" + UUID.randomUUID())
                     .runId(runId)
                     .tradeDate(tradeDate)
@@ -89,7 +91,7 @@ public class ReconciliationWorker {
             breaks.add(b);
         }
 
-        int superseded = breakService.supersedeOpenBreaks(tradeDate, runId);
+        int superseded = breakService.supersedeOpenBreaks(companyId, tradeDate, runId);
         breakService.recordDetected(breaks, profile);
         int autoResolved = 0;
         if (profile.isAutoResolveEnabled()) {

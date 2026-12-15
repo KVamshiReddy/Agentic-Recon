@@ -4,11 +4,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * An operator's action on a break. Both fields are required: the audit trail
- * must always say who acted and why.
+ * An action on a break, or a note added to it. The note is required: the audit
+ * trail must always say why. Who acted is taken from the signed-in user or API
+ * key, never from the request.
  */
 public record BreakActionRequest(
-        @NotBlank @Size(max = 100) String actor,
         @NotBlank @Size(max = 2000) String note
 ) {
 }

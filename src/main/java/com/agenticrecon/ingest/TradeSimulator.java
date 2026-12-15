@@ -48,11 +48,11 @@ public class TradeSimulator {
     private final LedgerService ledgerService;
     private final ProfileService profileService;
 
-    public SimulationResult simulate(int count, LocalDate tradeDate) {
-        int ledgerScale = profileService.current().getLedgerScale();
+    public SimulationResult simulate(Long companyId, int count, LocalDate tradeDate) {
+        int ledgerScale = profileService.current(companyId).getLedgerScale();
         int recorded = 0;
         for (int i = 0; i < count; i++) {
-            if (ledgerService.record(randomFill(tradeDate, ledgerScale)) == RecordResult.RECORDED) {
+            if (ledgerService.record(randomFill(companyId, tradeDate, ledgerScale)) == RecordResult.RECORDED) {
                 recorded++;
             }
         }
@@ -60,7 +60,7 @@ public class TradeSimulator {
         return new SimulationResult(tradeDate, count, recorded, count - recorded);
     }
 
-    private TradeEvent randomFill(LocalDate tradeDate, int ledgerScale) {
+    private TradeEvent randomFill(Long companyId, LocalDate tradeDate, int ledgerScale) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         Instrument instrument = INSTRUMENTS.get(random.nextInt(INSTRUMENTS.size()));
 
@@ -74,6 +74,7 @@ public class TradeSimulator {
         }
 
         return new TradeEvent(
+                companyId,
                 "fill_" + UUID.randomUUID(),
                 "user_" + random.nextInt(1000, 10_000),
                 instrument.symbol(),

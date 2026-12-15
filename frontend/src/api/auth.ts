@@ -1,9 +1,9 @@
 /**
- * Sign-in, as the UI expects the backend to provide it. The full contract is
- * in frontend/AUTH.md.
+ * Sign-in: a session cookie for people, with a CSRF token on every change.
+ * The backend side is described in frontend/AUTH.md.
  *
- * Until the backend has these endpoints, GET /api/auth/me answers 404 and the
- * app runs with sign-in switched off, exactly as it did before.
+ * A backend without sign-in answers GET /api/auth/me with 404; the app then
+ * runs without accounts. The Agentic Recon backend always has sign-in.
  */
 import { ApiError, apiFetch, problemFrom } from './client'
 
@@ -21,8 +21,28 @@ export interface AuthUser {
   displayName: string
   /** The company this user belongs to. Every screen shows only its data. */
   company: Company
-  /** e.g. ["OPERATOR"] or ["ADMIN"]. Not used by the UI yet. */
+  /**
+   * The role (ADMIN, OPERATOR or AGENT), plus PLATFORM_ADMIN for the person who
+   * may create companies. ADMIN may do everything OPERATOR may.
+   */
   roles: string[]
+  /** True for a program using an API key rather than a person. */
+  apiKey?: boolean
+}
+
+/** ADMIN: may change the profile and manage people and API keys. */
+export function isAdmin(user: AuthUser | null): boolean {
+  return !!user && user.roles.includes('ADMIN')
+}
+
+/** OPERATOR or ADMIN: may record, load, run and close breaks. */
+export function isOperator(user: AuthUser | null): boolean {
+  return !!user && (user.roles.includes('OPERATOR') || user.roles.includes('ADMIN'))
+}
+
+/** May create companies. */
+export function isPlatformAdmin(user: AuthUser | null): boolean {
+  return !!user && user.roles.includes('PLATFORM_ADMIN')
 }
 
 /**
@@ -71,7 +91,9 @@ export async function signIn(username: string, password: string): Promise<AuthUs
     }),
   )
   if (response.status === 401) {
-    throw new ApiError(401, 'Wrong username or password.')
+    // "Wrong username or password", or that the account is disabled.
+    const problem = await problemFrom(response)
+    throw new ApiError(401, problem.message || 'Wrong username or password.')
   }
   if (!response.ok) {
     throw await problemFrom(response)

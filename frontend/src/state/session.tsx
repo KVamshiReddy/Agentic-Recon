@@ -13,14 +13,8 @@ interface Session {
   holidays: string[]
   setTradeDate: (iso: string) => string | null
   stepTradeDate: (direction: 1 | -1) => void
-  /**
-   * The name recorded in the audit trail. The signed-in username when sign-in
-   * is on; otherwise whatever name the user typed in the top bar.
-   */
+  /** The name the audit trail records for this person's actions: their username. */
   actor: string
-  /** False when the actor comes from the sign-in and cannot be typed over. */
-  actorEditable: boolean
-  setActor: (name: string) => void
   theme: ThemePreference
   setTheme: (t: ThemePreference) => void
   /** Engine settings (thresholds etc.), once loaded. */
@@ -30,7 +24,6 @@ interface Session {
 const SessionContext = createContext<Session | null>(null)
 
 const TRADE_DATE_KEY = 'tradeDate'
-const ACTOR_KEY = 'actor'
 const THEME_KEY = 'theme'
 
 function applyTheme(pref: ThemePreference) {
@@ -74,17 +67,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [chosen, calendar.data, holidays])
 
   const auth = useAuth()
-  const [typedActor, setActorState] = useState(() => localStorage.getItem(ACTOR_KEY) || 'operator')
-  let actor = typedActor
-  let actorEditable = true
+  let actor = ''
   if (auth.user) {
     actor = auth.user.username
-    actorEditable = false
   }
-  const setActor = useCallback((name: string) => {
-    setActorState(name)
-    localStorage.setItem(ACTOR_KEY, name)
-  }, [])
 
   const [theme, setThemeState] = useState<ThemePreference>(
     () => (localStorage.getItem(THEME_KEY) as ThemePreference | null) ?? 'system',
@@ -111,13 +97,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setTradeDate,
       stepTradeDate,
       actor,
-      actorEditable,
-      setActor,
       theme,
       setTheme,
       settings: calendar.data,
     }),
-    [tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, actorEditable, setActor, theme, setTheme, calendar.data],
+    [tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, theme, setTheme, calendar.data],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

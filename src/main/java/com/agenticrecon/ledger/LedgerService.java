@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
  *
  * Replaying a fill, whether from a retried HTTP call or a redelivered message,
  * must never double-count a position. The existence check handles the common
- * case cheaply; the unique constraint on (fill_id, trade_date) is the real
+ * case cheaply; the unique constraint on (company_id, fill_id, trade_date) is the real
  * guarantee and catches two concurrent deliveries of the same fill.
  *
  * Deliberately not @Transactional: each save runs in its own transaction, so a
@@ -37,19 +37,22 @@ public class LedgerService {
     public RecordResult record(TradeEvent event) {
         calendar.requireBusinessDay(event.tradeDate());
 
-        ReconciliationProfile profile = profileService.current();
+        ReconciliationProfile profile = profileService.current(event.companyId());
         int ledgerScale = profile.getLedgerScale();
         if (Decimals.decimalPlaces(event.shares()) > ledgerScale) {
             throw new BadRequestException("shares " + event.shares().toPlainString() + " has more than "
                     + ledgerScale + " decimal places, the ledger precision of profile " + profile.getCode());
         }
 
-        if (tradeRecordRepository.existsByFillIdAndTradeDate(event.fillId(), event.tradeDate())) {
-            log.warn("Duplicate fill skipped: fillId={} tradeDate={}", event.fillId(), event.tradeDate());
+        if (tradeRecordRepository.existsByCompanyIdAndFillIdAndTradeDate(
+                event.companyId(), event.fillId(), event.tradeDate())) {
+            log.warn("Duplicate fill skipped: company={} fillId={} tradeDate={}",
+                    event.companyId(), event.fillId(), event.tradeDate());
             return RecordResult.DUPLICATE;
         }
 
         TradeRecord record = TradeRecord.builder()
+                .companyId(event.companyId())
                 .fillId(event.fillId())
                 .userId(event.userId())
                 .symbol(event.symbol())
@@ -63,7 +66,8 @@ public class LedgerService {
         try {
             tradeRecordRepository.saveAndFlush(record);
         } catch (DataIntegrityViolationException e) {
-            if (tradeRecordRepository.existsByFillIdAndTradeDate(event.fillId(), event.tradeDate())) {
+            if (tradeRecordRepository.existsByCompanyIdAndFillIdAndTradeDate(
+                    event.companyId(), event.fillId(), event.tradeDate())) {
                 log.warn("Duplicate fill skipped (concurrent delivery): fillId={}", event.fillId());
                 return RecordResult.DUPLICATE;
             }

@@ -10,9 +10,9 @@ import java.util.List;
 
 public interface SettlementRecordRepository extends JpaRepository<SettlementRecord, Long> {
 
-    List<SettlementRecord> findByTradeDateOrderBySymbol(LocalDate tradeDate);
+    List<SettlementRecord> findByCompanyIdAndTradeDateOrderBySymbol(Long companyId, LocalDate tradeDate);
 
-    boolean existsByTradeDate(LocalDate tradeDate);
+    boolean existsByCompanyIdAndTradeDate(Long companyId, LocalDate tradeDate);
 
     /**
      * A bulk delete runs immediately, before any pending inserts are flushed. A
@@ -21,7 +21,7 @@ public interface SettlementRecordRepository extends JpaRepository<SettlementReco
      * unique constraint.
      */
     @Modifying
-    @Query("DELETE FROM SettlementRecord s WHERE s.tradeDate = :tradeDate")
-    int deleteByTradeDate(@Param("tradeDate") LocalDate tradeDate);
+    @Query("DELETE FROM SettlementRecord s WHERE s.companyId = :companyId AND s.tradeDate = :tradeDate")
+    int deleteByCompanyIdAndTradeDate(@Param("companyId") Long companyId, @Param("tradeDate") LocalDate tradeDate);
 
 }

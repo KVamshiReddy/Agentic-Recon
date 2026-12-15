@@ -41,7 +41,8 @@ public class BreakService {
     public void recordDetected(List<Break> breaks, ReconciliationProfile profile) {
         breakRepository.saveAll(breaks);
         for (Break b : breaks) {
-            auditService.record(AuditService.ENTITY_BREAK, b.getBreakId(), "DETECTED", AuditService.SYSTEM_ACTOR,
+            auditService.record(b.getCompanyId(), AuditService.ENTITY_BREAK, b.getBreakId(), "DETECTED",
+                    AuditService.SYSTEM_ACTOR,
                     String.format("run=%s category=%s status=%s internal=%s settled=%s difference=%s",
                             b.getRunId(), b.getCategory(), b.getStatus(),
                             orAbsent(Decimals.format(b.getInternalPosition(), profile.getLedgerScale())),
@@ -56,9 +57,9 @@ public class BreakService {
      * discrepancy twice. Closed and auto-resolved breaks are history and stay as they are.
      */
     @Transactional
-    public int supersedeOpenBreaks(LocalDate tradeDate, String newRunId) {
-        List<Break> stale = breakRepository.findByTradeDateAndStatusInAndRunIdNot(
-                tradeDate, BreakStatus.OPEN, newRunId);
+    public int supersedeOpenBreaks(Long companyId, LocalDate tradeDate, String newRunId) {
+        List<Break> stale = breakRepository.findByCompanyIdAndTradeDateAndStatusInAndRunIdNot(
+                companyId, tradeDate, BreakStatus.OPEN, newRunId);
         for (Break b : stale) {
             transition(b, BreakStatus.SUPERSEDED, AuditService.SYSTEM_ACTOR,
                     "Superseded by run " + newRunId);
@@ -76,8 +77,8 @@ public class BreakService {
      */
     @Transactional
     public AutoResolutionResult autoResolve(String runId, ReconciliationProfile profile) {
-        List<Break> candidates = breakRepository.findByRunIdAndCategoryAndStatus(
-                runId, BreakCategory.ROUNDING, BreakStatus.DETECTED);
+        List<Break> candidates = breakRepository.findByCompanyIdAndRunIdAndCategoryAndStatus(
+                profile.getCompanyId(), runId, BreakCategory.ROUNDING, BreakStatus.DETECTED);
 
         int resolved = 0;
         for (Break b : candidates) {
@@ -96,10 +97,10 @@ public class BreakService {
         return new AutoResolutionResult(runId, candidates.size(), resolved);
     }
 
-    /** An operator moves a break to UNDER_REVIEW, ESCALATED or CLOSED. */
+    /** A person or agent moves a break to UNDER_REVIEW, ESCALATED or CLOSED. */
     @Transactional
-    public Break act(String breakId, BreakStatus target, String actor, String note) {
-        Break b = get(breakId);
+    public Break act(Long companyId, String breakId, BreakStatus target, String actor, String note) {
+        Break b = get(companyId, breakId);
         if (!b.getStatus().canTransitionTo(target)) {
             throw new ConflictException("Break " + breakId + " is " + b.getStatus()
                     + " and cannot be moved to " + target);
@@ -109,8 +110,8 @@ public class BreakService {
     }
 
     @Transactional(readOnly = true)
-    public Break get(String breakId) {
-        return breakRepository.findByBreakId(breakId)
+    public Break get(Long companyId, String breakId) {
+        return breakRepository.findByCompanyIdAndBreakId(companyId, breakId)
                 .orElseThrow(() -> new NotFoundException("No break with id " + breakId));
     }
 
@@ -120,15 +121,26 @@ public class BreakService {
     }
 
     @Transactional(readOnly = true)
-    public List<AuditLog> auditTrail(String breakId) {
-        get(breakId);
-        return auditService.trail(AuditService.ENTITY_BREAK, breakId);
+    public List<AuditLog> auditTrail(Long companyId, String breakId) {
+        get(companyId, breakId);
+        return auditService.trail(companyId, AuditService.ENTITY_BREAK, breakId);
+    }
+
+    /**
+     * Adds a note to a break's audit trail without changing its status: what
+     * someone (often an agent) found while looking into it.
+     */
+    @Transactional
+    public Break addNote(Long companyId, String breakId, String actor, String note) {
+        Break b = get(companyId, breakId);
+        auditService.record(companyId, AuditService.ENTITY_BREAK, breakId, "NOTE", actor, note);
+        return b;
     }
 
     private void transition(Break b, BreakStatus target, String actor, String note) {
         BreakStatus previous = b.getStatus();
         b.moveTo(target, note, calendar.now());
-        auditService.record(AuditService.ENTITY_BREAK, b.getBreakId(), target.name(), actor,
+        auditService.record(b.getCompanyId(), AuditService.ENTITY_BREAK, b.getBreakId(), target.name(), actor,
                 previous + " -> " + target + ": " + note);
     }
 

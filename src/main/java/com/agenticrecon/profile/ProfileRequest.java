@@ -8,8 +8,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- * A full replacement of the profile's settings, with who is making the change.
- * The range and ordering checks live in {@link ProfileService#update}.
+ * A full replacement of the profile's settings. Who made the change is taken
+ * from the signed-in user. The range and ordering checks live in
+ * {@link ProfileService#update}.
  */
 public record ProfileRequest(
         @NotBlank @Size(max = 200) String name,
@@ -18,7 +19,6 @@ public record ProfileRequest(
         @NotNull RoundingMode settlementRounding,
         @NotNull BigDecimal roundingThreshold,
         @NotNull BigDecimal criticalThreshold,
-        @NotNull Boolean autoResolveEnabled,
-        @NotBlank @Size(max = 100) String actor
+        @NotNull Boolean autoResolveEnabled
 ) {
 }

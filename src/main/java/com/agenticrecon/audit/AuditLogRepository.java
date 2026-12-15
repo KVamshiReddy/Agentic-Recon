@@ -6,6 +6,7 @@ import java.util.List;
 
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
-    List<AuditLog> findByEntityTypeAndEntityIdOrderByIdAsc(String entityType, String entityId);
+    List<AuditLog> findByCompanyIdAndEntityTypeAndEntityIdOrderByIdAsc(Long companyId, String entityType,
+                                                                       String entityId);
 
 }

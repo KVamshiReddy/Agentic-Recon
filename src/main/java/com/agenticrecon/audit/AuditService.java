@@ -21,14 +21,18 @@ public class AuditService {
     public static final String ENTITY_BREAK = "BREAK";
     public static final String ENTITY_SETTLEMENT = "SETTLEMENT";
     public static final String ENTITY_PROFILE = "PROFILE";
+    public static final String ENTITY_USER = "USER";
+    public static final String ENTITY_API_KEY = "API_KEY";
+    public static final String ENTITY_COMPANY = "COMPANY";
 
     private final AuditLogRepository auditLogRepository;
     private final TradingCalendar calendar;
 
     @Transactional
-    public void record(String entityType, String entityId, String action,
+    public void record(Long companyId, String entityType, String entityId, String action,
                        String actor, String detail) {
         auditLogRepository.save(AuditLog.builder()
+                .companyId(companyId)
                 .entityType(entityType)
                 .entityId(entityId)
                 .action(action)
@@ -38,8 +42,8 @@ public class AuditService {
                 .build());
     }
 
-    public List<AuditLog> trail(String entityType, String entityId) {
-        return auditLogRepository.findByEntityTypeAndEntityIdOrderByIdAsc(entityType, entityId);
+    public List<AuditLog> trail(Long companyId, String entityType, String entityId) {
+        return auditLogRepository.findByCompanyIdAndEntityTypeAndEntityIdOrderByIdAsc(companyId, entityType, entityId);
     }
 
 }

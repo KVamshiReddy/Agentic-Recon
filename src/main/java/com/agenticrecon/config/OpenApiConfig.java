@@ -1,7 +1,10 @@
 package com.agenticrecon.config;
 
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.media.Schema;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -27,10 +30,21 @@ public class OpenApiConfig {
 
     @Bean
     public OpenAPI agenticReconOpenApi() {
-        return new OpenAPI().info(new Info()
-                .title("Agentic Recon API")
-                .version("v1")
-                .description("Fractional-share reconciliation: internal ledger vs T+1 settlement, at the precision set in the reconciliation profile."));
+        SecurityScheme apiKey = new SecurityScheme()
+                .type(SecurityScheme.Type.HTTP)
+                .scheme("bearer")
+                .description("An API key for agents and other programs: Authorization: Bearer ark_..."
+                        + " An admin creates keys in the app (Account page) or with POST /api/admin/api-keys.");
+        return new OpenAPI()
+                .info(new Info()
+                        .title("Agentic Recon API")
+                        .version("v1")
+                        .description("Fractional-share reconciliation: internal ledger vs T+1 settlement, at the"
+                                + " precision set in each company's reconciliation profile. People sign in at"
+                                + " POST /api/auth/login (session cookie and CSRF token); programs send an API key."
+                                + " Every call sees only the caller's company."))
+                .components(new Components().addSecuritySchemes("apiKey", apiKey))
+                .addSecurityItem(new SecurityRequirement().addList("apiKey"));
     }
 
     @Bean

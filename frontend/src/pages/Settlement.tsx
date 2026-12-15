@@ -166,7 +166,6 @@ function UploadCard({
   loaded: boolean
   onResult: (r: SettlementResult) => void
 }) {
-  const { actor } = useSession()
   const upload = useUploadSettlement()
   const precision = usePrecision()
   const input = useRef<HTMLInputElement>(null)
@@ -259,7 +258,7 @@ function UploadCard({
           onClick={() =>
             file &&
             upload.mutate(
-              { file, tradeDate, replace, actor },
+              { file, tradeDate, replace },
               {
                 onSuccess: (r) => {
                   setFile(null)

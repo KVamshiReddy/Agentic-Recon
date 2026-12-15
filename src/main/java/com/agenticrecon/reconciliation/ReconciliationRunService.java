@@ -37,6 +37,7 @@ public class ReconciliationRunService {
     @Transactional
     public ReconciliationRun start(LocalDate tradeDate, LocalDate settlementDate, ReconciliationProfile profile) {
         ReconciliationRun run = runRepository.save(ReconciliationRun.builder()
+                .companyId(profile.getCompanyId())
                 .runId("RUN-" + UUID.randomUUID())
                 .tradeDate(tradeDate)
                 .settlementDate(settlementDate)
@@ -54,7 +55,8 @@ public class ReconciliationRunService {
 
     @Transactional
     public ReconciliationRun complete(String runId, ReconciliationOutcome outcome) {
-        ReconciliationRun run = get(runId);
+        ReconciliationRun run = runRepository.findByRunId(runId)
+                .orElseThrow(() -> new IllegalStateException("Run " + runId + " disappeared while running"));
         run.setStatus(RunStatus.COMPLETED);
         run.setCompletedAt(calendar.now());
         run.setSymbolsCompared(outcome.symbolsCompared());
@@ -100,16 +102,17 @@ public class ReconciliationRunService {
     }
 
     @Transactional(readOnly = true)
-    public ReconciliationRun get(String runId) {
-        return runRepository.findByRunId(runId)
+    public ReconciliationRun get(Long companyId, String runId) {
+        return runRepository.findByCompanyIdAndRunId(companyId, runId)
                 .orElseThrow(() -> new NotFoundException("No run with id " + runId));
     }
 
     @Transactional(readOnly = true)
-    public Page<ReconciliationRun> list(LocalDate tradeDate, Pageable pageable) {
-        return tradeDate == null
-                ? runRepository.findAll(pageable)
-                : runRepository.findByTradeDate(tradeDate, pageable);
+    public Page<ReconciliationRun> list(Long companyId, LocalDate tradeDate, Pageable pageable) {
+        if (tradeDate == null) {
+            return runRepository.findByCompanyId(companyId, pageable);
+        }
+        return runRepository.findByCompanyIdAndTradeDate(companyId, tradeDate, pageable);
     }
 
     private static String truncate(String reason) {

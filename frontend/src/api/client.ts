@@ -15,6 +15,11 @@ export type Trade = Schemas['TradeResponse']
 export type SimulationResult = Schemas['SimulationResult']
 export type AutoResolution = Schemas['AutoResolutionResult']
 export type Profile = Schemas['ProfileResponse']
+export type UserAccount = Schemas['UserResponse']
+export type ApiKeyInfo = Schemas['ApiKeyResponse']
+export type CreatedApiKey = Schemas['CreatedApiKeyResponse']
+export type CompanyInfo = Schemas['CompanyResponse']
+export type Role = UserAccount['role']
 export type PageMeta = Schemas['PageMetadata']
 export type BreakCategory = Break['category']
 export type BreakStatus = Break['status']
@@ -121,6 +126,16 @@ export async function problemFrom(response: Response, body?: unknown): Promise<A
   return new ApiError(response.status, `Request failed (${response.status} ${response.statusText})`)
 }
 
+/** For calls that answer 204 No Content: throws an ApiError unless the call succeeded. */
+export async function unwrapEmpty(
+  call: Promise<{ error?: unknown; response: Response }>,
+): Promise<void> {
+  const { error, response } = await call
+  if (!response.ok) {
+    throw await problemFrom(response, error)
+  }
+}
+
 /** Returns the data of an openapi-fetch call, or throws an ApiError. */
 export async function unwrap<T>(
   call: Promise<{ data?: T; error?: unknown; response: Response }>,
@@ -141,7 +156,6 @@ export interface ProfileForm {
   roundingThreshold: string
   criticalThreshold: string
   autoResolveEnabled: boolean
-  actor: string
 }
 
 const DECIMAL = /^\d+(\.\d+)?$/
@@ -167,8 +181,7 @@ export async function updateProfile(form: ProfileForm): Promise<Profile> {
     `"settlementRounding":${JSON.stringify(form.settlementRounding)},` +
     `"roundingThreshold":${form.roundingThreshold},` +
     `"criticalThreshold":${form.criticalThreshold},` +
-    `"autoResolveEnabled":${form.autoResolveEnabled},` +
-    `"actor":${JSON.stringify(form.actor)}` +
+    `"autoResolveEnabled":${form.autoResolveEnabled}` +
     '}'
 
   const response = await apiFetch(
@@ -189,14 +202,12 @@ export async function uploadSettlement(params: {
   file: File
   tradeDate: string
   replace: boolean
-  actor: string
 }): Promise<SettlementResult> {
   const form = new FormData()
   form.append('file', params.file)
   const query = new URLSearchParams({
     tradeDate: params.tradeDate,
     replace: String(params.replace),
-    actor: params.actor,
   })
   const response = await apiFetch(
     new Request(`${location.origin}/api/settlements/upload?${query}`, { method: 'POST', body: form }),

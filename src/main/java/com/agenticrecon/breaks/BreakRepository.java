@@ -12,19 +12,23 @@ import java.util.Optional;
 
 public interface BreakRepository extends JpaRepository<Break, Long>, JpaSpecificationExecutor<Break> {
 
-    Optional<Break> findByBreakId(String breakId);
+    Optional<Break> findByCompanyIdAndBreakId(Long companyId, String breakId);
 
-    List<Break> findByRunIdAndCategoryAndStatus(String runId, BreakCategory category, BreakStatus status);
+    List<Break> findByCompanyIdAndRunIdAndCategoryAndStatus(Long companyId, String runId,
+                                                         BreakCategory category, BreakStatus status);
 
-    List<Break> findByTradeDateAndStatusInAndRunIdNot(LocalDate tradeDate,
-                                                      Collection<BreakStatus> statuses,
-                                                      String runId);
+    List<Break> findByCompanyIdAndTradeDateAndStatusInAndRunIdNot(Long companyId,
+                                                                  LocalDate tradeDate,
+                                                                  Collection<BreakStatus> statuses,
+                                                                  String runId);
 
     @Query("SELECT new com.agenticrecon.breaks.CategoryCount(b.category, COUNT(b)) FROM Break b "
-            + "WHERE b.tradeDate = :tradeDate AND b.status IN :statuses GROUP BY b.category")
-    List<CategoryCount> countByCategory(@Param("tradeDate") LocalDate tradeDate,
+            + "WHERE b.companyId = :companyId AND b.tradeDate = :tradeDate AND b.status IN :statuses "
+            + "GROUP BY b.category")
+    List<CategoryCount> countByCategory(@Param("companyId") Long companyId,
+                                        @Param("tradeDate") LocalDate tradeDate,
                                         @Param("statuses") Collection<BreakStatus> statuses);
 
-    long countByStatusIn(Collection<BreakStatus> statuses);
+    long countByCompanyIdAndStatusIn(Long companyId, Collection<BreakStatus> statuses);
 
 }

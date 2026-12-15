@@ -4,6 +4,7 @@ import {
   api,
   ApiError,
   unwrap,
+  unwrapEmpty,
   updateProfile,
   uploadSettlement,
   type AuditEntry,
@@ -13,6 +14,7 @@ import {
   type Paged,
   type Trade,
   type Run,
+  type Role,
 } from './client'
 import type { RoundingRule } from '../lib/decimal'
 import { DEFAULT_PRECISION, type Precision } from '../lib/precision'
@@ -284,8 +286,8 @@ export type BreakAction = 'review' | 'escalate' | 'close'
 
 export function useBreakAction() {
   return useWrite(
-    (v: { breakId: string; action: BreakAction; actor: string; note: string }) => {
-      const body = { actor: v.actor, note: v.note }
+    (v: { breakId: string; action: BreakAction; note: string }) => {
+      const body = { note: v.note }
       const params = { path: { breakId: v.breakId } }
       switch (v.action) {
         case 'review':
@@ -300,5 +302,106 @@ export function useBreakAction() {
       success: (b, v) =>
         `${b.symbol}: ${v.action === 'review' ? 'under review' : v.action === 'escalate' ? 'escalated' : 'closed'}`,
     },
+  )
+}
+
+// ---------------------------------------------------------------- accounts
+
+/** The signed-in person changes their own password. */
+export function useChangePassword() {
+  return useWrite(
+    (v: { currentPassword: string; newPassword: string }) =>
+      unwrapEmpty(api.POST('/api/auth/password', { body: v })),
+    { success: () => 'Password changed' },
+  )
+}
+
+/** People of the admin's company. Only fetched for admins. */
+export function useUsers(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'users'],
+    queryFn: () => unwrap(api.GET('/api/admin/users')),
+    enabled,
+  })
+}
+
+export function useCreateUser() {
+  return useWrite(
+    (v: { username: string; displayName: string; password: string; role: Role }) =>
+      unwrap(api.POST('/api/admin/users', { body: v })),
+    { success: (u) => `Added ${u.username}` },
+  )
+}
+
+export function useUpdateUser() {
+  return useWrite(
+    (v: { username: string; displayName: string; role: Role; enabled: boolean }) =>
+      unwrap(
+        api.PUT('/api/admin/users/{username}', {
+          params: { path: { username: v.username } },
+          body: { displayName: v.displayName, role: v.role, enabled: v.enabled },
+        }),
+      ),
+    { success: (u) => `Saved ${u.username}` },
+  )
+}
+
+export function useSetUserPassword() {
+  return useWrite(
+    (v: { username: string; password: string }) =>
+      unwrapEmpty(
+        api.POST('/api/admin/users/{username}/password', {
+          params: { path: { username: v.username } },
+          body: { password: v.password },
+        }),
+      ),
+    { success: (_r, v) => `New password set for ${v.username}` },
+  )
+}
+
+/** API keys of the admin's company. Only fetched for admins. */
+export function useApiKeys(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'api-keys'],
+    queryFn: () => unwrap(api.GET('/api/admin/api-keys')),
+    enabled,
+  })
+}
+
+/** The response holds the key itself, shown once by the caller. */
+export function useCreateApiKey() {
+  return useWrite((v: { name: string; role: Role }) => unwrap(api.POST('/api/admin/api-keys', { body: v })))
+}
+
+export function useRevokeApiKey() {
+  return useWrite(
+    (v: { id: number }) =>
+      unwrap(api.POST('/api/admin/api-keys/{id}/revoke', { params: { path: { id: v.id } } })),
+    { success: (k) => `Revoked ${k.name}` },
+  )
+}
+
+/** Companies on the platform. Only fetched for the platform admin. */
+export function useCompanies(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'companies'],
+    queryFn: () => unwrap(api.GET('/api/admin/companies')),
+    enabled,
+  })
+}
+
+export function useCreateCompany() {
+  return useWrite(
+    (v: { code: string; name: string; adminUsername: string; adminDisplayName: string; adminPassword: string }) =>
+      unwrap(api.POST('/api/admin/companies', { body: v })),
+    { success: (c) => `Created ${c.name} (${c.code})` },
+  )
+}
+
+export function useRenameCompany() {
+  return useWrite(
+    (v: { code: string; name: string }) =>
+      unwrap(api.PUT('/api/admin/companies/{code}', { params: { path: { code: v.code } }, body: { name: v.name } })),
+    { success: (c) => `Renamed to ${c.name}` },
   )
 }

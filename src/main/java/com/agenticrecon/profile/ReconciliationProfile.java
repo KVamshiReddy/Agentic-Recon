@@ -36,9 +36,6 @@ import java.time.LocalDateTime;
 @Table(name = "reconciliation_profiles")
 public class ReconciliationProfile {
 
-    /** The profile the engine uses. There is only this one for now. */
-    public static final String DEFAULT_CODE = "DEFAULT";
-
     /** The largest scale a profile may use; the quantity columns are NUMERIC(38, 18). */
     public static final int MAX_SCALE = 18;
 
@@ -46,11 +43,16 @@ public class ReconciliationProfile {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** The company this row belongs to. Every query filters by it. */
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
 
-    @Column(name = "code", nullable = false, unique = true)
+    /** The company's code. Each company has exactly one profile. */
+    @Column(name = "code", nullable = false)
     private String code;
 
     @Column(name = "name", nullable = false)

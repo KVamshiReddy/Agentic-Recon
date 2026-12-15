@@ -8,11 +8,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Optional search criteria for breaks; null or empty fields are ignored.
+ * Search criteria for breaks. The company is required; every other field is
+ * optional, and ignored when null or empty.
  *
  * @param statuses match any of these; {@code open=true} on the API expands to {@link BreakStatus#OPEN}
  */
 public record BreakFilter(
+        Long companyId,
         Set<BreakStatus> statuses,
         BreakCategory category,
         String symbol,
@@ -23,6 +25,7 @@ public record BreakFilter(
     public Specification<Break> toSpecification() {
         return (root, query, cb) -> {
             List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("companyId"), companyId));
             if (statuses != null && !statuses.isEmpty()) {
                 predicates.add(root.get("status").in(statuses));
             }

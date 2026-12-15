@@ -30,8 +30,8 @@ public record TradeRequest(
 
     public static final String SYMBOL_PATTERN = "^[A-Z][A-Z0-9.]{0,19}$";
 
-    public TradeEvent toEvent() {
-        return new TradeEvent(fillId, userId, symbol, shares, price, notional, tradeDate);
+    public TradeEvent toEvent(Long companyId) {
+        return new TradeEvent(companyId, fillId, userId, symbol, shares, price, notional, tradeDate);
     }
 
 }

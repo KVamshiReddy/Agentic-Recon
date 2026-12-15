@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authStateFrom, type AuthUser } from './auth'
+import { authStateFrom, type AuthUser, isAdmin, isOperator, isPlatformAdmin } from './auth'
 import { csrfToken } from './client'
 
 const alice: AuthUser = {
@@ -32,5 +32,35 @@ describe('csrfToken', () => {
   it('is null when the backend set none', () => {
     expect(csrfToken('theme=dark')).toBeNull()
     expect(csrfToken('')).toBeNull()
+  })
+})
+
+describe('roles', () => {
+  const person = (roles: string[]) => ({
+    username: 'u',
+    displayName: 'U',
+    company: { code: 'ACME', name: 'Acme' },
+    roles,
+  })
+
+  it('treats an admin as an operator too', () => {
+    expect(isAdmin(person(['ADMIN']))).toBe(true)
+    expect(isOperator(person(['ADMIN']))).toBe(true)
+  })
+
+  it('gives an operator no admin rights', () => {
+    expect(isOperator(person(['OPERATOR']))).toBe(true)
+    expect(isAdmin(person(['OPERATOR']))).toBe(false)
+  })
+
+  it('gives an agent key neither', () => {
+    expect(isOperator(person(['AGENT']))).toBe(false)
+    expect(isAdmin(person(['AGENT']))).toBe(false)
+  })
+
+  it('knows the platform admin', () => {
+    expect(isPlatformAdmin(person(['ADMIN', 'PLATFORM_ADMIN']))).toBe(true)
+    expect(isPlatformAdmin(person(['ADMIN']))).toBe(false)
+    expect(isPlatformAdmin(null)).toBe(false)
   })
 })

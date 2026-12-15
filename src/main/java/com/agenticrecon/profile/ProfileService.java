@@ -18,6 +18,8 @@ import java.util.List;
  * Reads and changes the reconciliation profile. Every change is audited with
  * the old and new value of each setting.
  *
+ * Each company has exactly one profile, created with the company.
+ *
  * A change applies to work done after it. Data already recorded is kept exactly
  * as it was written, and each run keeps a copy of the settings it used.
  */
@@ -30,25 +32,49 @@ public class ProfileService {
     private final AuditService auditService;
     private final TradingCalendar calendar;
 
-    /** The profile the engine works with. */
+    /** The company's profile, which the engine works with. */
     @Transactional(readOnly = true)
-    public ReconciliationProfile current() {
-        ReconciliationProfile profile = profileRepository.findByCode(ReconciliationProfile.DEFAULT_CODE).orElse(null);
+    public ReconciliationProfile current(Long companyId) {
+        ReconciliationProfile profile = profileRepository.findByCompanyId(companyId).orElse(null);
         if (profile == null) {
-            throw new IllegalStateException("No reconciliation profile '" + ReconciliationProfile.DEFAULT_CODE
-                    + "'. The database migration should have created it.");
+            throw new IllegalStateException("Company " + companyId + " has no reconciliation profile."
+                    + " It should have been created with the company.");
         }
         return profile;
     }
 
+    /**
+     * The profile a new company starts with: a ledger at 8 decimal places
+     * against a clearing house settling at 2, rounding HALF_UP.
+     */
     @Transactional
-    public ReconciliationProfile update(ProfileRequest request) {
+    public ReconciliationProfile createDefault(Long companyId, String companyCode, String companyName, String actor) {
+        ReconciliationProfile profile = profileRepository.save(ReconciliationProfile.builder()
+                .companyId(companyId)
+                .code(companyCode)
+                .name(companyName)
+                .ledgerScale(8)
+                .settlementScale(2)
+                .settlementRounding(RoundingMode.HALF_UP)
+                .roundingThreshold(new BigDecimal("0.005"))
+                .criticalThreshold(new BigDecimal("0.1"))
+                .autoResolveEnabled(true)
+                .updatedAt(calendar.now())
+                .updatedBy(actor)
+                .build());
+        auditService.record(companyId, AuditService.ENTITY_PROFILE, profile.getCode(), "CREATED", actor,
+                "default profile: ledgerScale 8, settlementScale 2, HALF_UP, thresholds 0.005 and 0.1");
+        return profile;
+    }
+
+    @Transactional
+    public ReconciliationProfile update(Long companyId, ProfileRequest request, String actor) {
         List<String> errors = validate(request);
         if (!errors.isEmpty()) {
             throw new BadRequestException("Invalid profile", errors);
         }
 
-        ReconciliationProfile profile = current();
+        ReconciliationProfile profile = current(companyId);
 
         List<String> changes = new ArrayList<>();
         addChange(changes, "name", profile.getName(), request.name().strip());
@@ -63,7 +89,6 @@ public class ProfileService {
             return profile;
         }
 
-        String actor = request.actor().strip();
         profile.setName(request.name().strip());
         profile.setLedgerScale(request.ledgerScale());
         profile.setSettlementScale(request.settlementScale());
@@ -75,14 +100,15 @@ public class ProfileService {
         profile.setUpdatedBy(actor);
 
         String detail = String.join("; ", changes);
-        auditService.record(AuditService.ENTITY_PROFILE, profile.getCode(), "UPDATED", actor, detail);
+        auditService.record(companyId, AuditService.ENTITY_PROFILE, profile.getCode(), "UPDATED", actor, detail);
         log.info("Profile {} updated by {}: {}", profile.getCode(), actor, detail);
         return profile;
     }
 
     @Transactional(readOnly = true)
-    public List<AuditLog> history() {
-        return auditService.trail(AuditService.ENTITY_PROFILE, ReconciliationProfile.DEFAULT_CODE);
+    public List<AuditLog> history(Long companyId) {
+        ReconciliationProfile profile = current(companyId);
+        return auditService.trail(companyId, AuditService.ENTITY_PROFILE, profile.getCode());
     }
 
     /** Every problem with the request, so all of them can be fixed in one go. */

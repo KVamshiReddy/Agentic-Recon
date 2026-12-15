@@ -20,9 +20,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Loads the clearing house's view of a trade date: either simulated from the
@@ -53,9 +53,10 @@ public class SettlementService {
      * HALF_UP). Without faults, that rounding is the only source of breaks.
      */
     @Transactional
-    public SettlementResult generate(LocalDate tradeDate, boolean replace, FaultPlan faults) {
+    public SettlementResult generate(Long companyId, LocalDate tradeDate, boolean replace, FaultPlan faults,
+                                     String actor) {
         LocalDate settlementDate = calendar.settlementDateFor(tradeDate);
-        ReconciliationProfile profile = profileService.current();
+        ReconciliationProfile profile = profileService.current(companyId);
         int settlementScale = profile.getSettlementScale();
         BigDecimal toleranceShift = toleranceShift(profile);
         BigDecimal criticalShift = criticalShift(profile);
@@ -64,7 +65,7 @@ public class SettlementService {
                     + settlementScale + "-decimal shift lands between the rounding and critical thresholds");
         }
 
-        List<SymbolPosition> positions = tradeRecordRepository.sumPositionsByTradeDate(tradeDate);
+        List<SymbolPosition> positions = tradeRecordRepository.sumPositionsByTradeDate(companyId, tradeDate);
 
         if (positions.isEmpty()) {
             throw new BadRequestException("No ledger trades on " + tradeDate
@@ -76,13 +77,21 @@ public class SettlementService {
                     + " symbols traded on " + tradeDate);
         }
 
-        Set<String> traded = positions.stream().map(SymbolPosition::symbol).collect(Collectors.toSet());
-        List<String> phantomCandidates = PHANTOM_SYMBOLS.stream().filter(s -> !traded.contains(s)).toList();
+        Set<String> traded = new HashSet<>();
+        for (SymbolPosition position : positions) {
+            traded.add(position.symbol());
+        }
+        List<String> phantomCandidates = new ArrayList<>();
+        for (String symbol : PHANTOM_SYMBOLS) {
+            if (!traded.contains(symbol)) {
+                phantomCandidates.add(symbol);
+            }
+        }
         if (faults.phantom() > phantomCandidates.size()) {
             throw new BadRequestException("phantom can be at most " + phantomCandidates.size());
         }
 
-        int replaced = clearExisting(tradeDate, replace);
+        int replaced = clearExisting(companyId, tradeDate, replace);
 
         List<SettlementRecord> records = new ArrayList<>();
         List<String> injected = new ArrayList<>();
@@ -102,12 +111,14 @@ public class SettlementService {
                 settled = settled.add(criticalShift);
                 injected.add("CRITICAL: " + position.symbol() + " +" + criticalShift.toPlainString());
             }
-            records.add(record(tradeDate, settlementDate, position.symbol(), settled, SettlementSource.SIMULATED));
+            records.add(record(companyId, tradeDate, settlementDate, position.symbol(), settled,
+                    SettlementSource.SIMULATED));
         }
 
         BigDecimal phantomShares = PHANTOM_SHARES.setScale(settlementScale);
         for (String symbol : phantomCandidates.subList(0, faults.phantom())) {
-            records.add(record(tradeDate, settlementDate, symbol, phantomShares, SettlementSource.SIMULATED));
+            records.add(record(companyId, tradeDate, settlementDate, symbol, phantomShares,
+                    SettlementSource.SIMULATED));
             injected.add("MISSING_INTERNAL: " + symbol + " " + phantomShares.toPlainString() + " never traded");
         }
 
@@ -115,8 +126,11 @@ public class SettlementService {
 
         String detail = "generated " + records.size() + " records for trade date " + tradeDate
                 + (injected.isEmpty() ? "" : "; faults: " + String.join("; ", injected));
-        auditService.record(AuditService.ENTITY_SETTLEMENT, tradeDate.toString(),
-                replace && replaced > 0 ? "REPLACED" : "GENERATED", AuditService.SYSTEM_ACTOR, detail);
+        String action = "GENERATED";
+        if (replace && replaced > 0) {
+            action = "REPLACED";
+        }
+        auditService.record(companyId, AuditService.ENTITY_SETTLEMENT, tradeDate.toString(), action, actor, detail);
 
         log.info("Settlement generated: tradeDate={} records={} faults={}", tradeDate, records.size(), injected);
         return new SettlementResult(tradeDate, settlementDate, SettlementSource.SIMULATED,
@@ -124,7 +138,8 @@ public class SettlementService {
     }
 
     @Transactional
-    public SettlementResult upload(LocalDate tradeDate, boolean replace, MultipartFile file, String actor) {
+    public SettlementResult upload(Long companyId, LocalDate tradeDate, boolean replace, MultipartFile file,
+                                   String actor) {
         LocalDate settlementDate = calendar.settlementDateFor(tradeDate);
 
         if (file == null || file.isEmpty()) {
@@ -133,20 +148,26 @@ public class SettlementService {
 
         List<SettlementCsvParser.Row> rows;
         try {
-            rows = SettlementCsvParser.parse(file.getInputStream(), profileService.current().getSettlementScale());
+            rows = SettlementCsvParser.parse(file.getInputStream(),
+                    profileService.current(companyId).getSettlementScale());
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read uploaded settlement file", e);
         }
 
-        int replaced = clearExisting(tradeDate, replace);
+        int replaced = clearExisting(companyId, tradeDate, replace);
 
-        List<SettlementRecord> records = rows.stream()
-                .map(row -> record(tradeDate, settlementDate, row.symbol(), row.settledShares(), SettlementSource.FILE))
-                .toList();
+        List<SettlementRecord> records = new ArrayList<>();
+        for (SettlementCsvParser.Row row : rows) {
+            records.add(record(companyId, tradeDate, settlementDate, row.symbol(), row.settledShares(),
+                    SettlementSource.FILE));
+        }
         settlementRecordRepository.saveAll(records);
 
-        auditService.record(AuditService.ENTITY_SETTLEMENT, tradeDate.toString(),
-                replace && replaced > 0 ? "REPLACED" : "UPLOADED", actor,
+        String action = "UPLOADED";
+        if (replace && replaced > 0) {
+            action = "REPLACED";
+        }
+        auditService.record(companyId, AuditService.ENTITY_SETTLEMENT, tradeDate.toString(), action, actor,
                 "loaded " + records.size() + " records from '" + file.getOriginalFilename() + "'");
 
         log.info("Settlement uploaded: tradeDate={} records={} file={}",
@@ -155,8 +176,8 @@ public class SettlementService {
                 records.size(), replaced, List.of());
     }
 
-    public List<SettlementRecord> forTradeDate(LocalDate tradeDate) {
-        return settlementRecordRepository.findByTradeDateOrderBySymbol(tradeDate);
+    public List<SettlementRecord> forTradeDate(Long companyId, LocalDate tradeDate) {
+        return settlementRecordRepository.findByCompanyIdAndTradeDateOrderBySymbol(companyId, tradeDate);
     }
 
     /**
@@ -195,20 +216,21 @@ public class SettlementService {
         return shift.setScale(profile.getSettlementScale(), RoundingMode.UP);
     }
 
-    private int clearExisting(LocalDate tradeDate, boolean replace) {
-        if (!settlementRecordRepository.existsByTradeDate(tradeDate)) {
+    private int clearExisting(Long companyId, LocalDate tradeDate, boolean replace) {
+        if (!settlementRecordRepository.existsByCompanyIdAndTradeDate(companyId, tradeDate)) {
             return 0;
         }
         if (!replace) {
             throw new ConflictException("Settlement for " + tradeDate
                     + " is already loaded. Pass replace=true to overwrite it.");
         }
-        return settlementRecordRepository.deleteByTradeDate(tradeDate);
+        return settlementRecordRepository.deleteByCompanyIdAndTradeDate(companyId, tradeDate);
     }
 
-    private SettlementRecord record(LocalDate tradeDate, LocalDate settlementDate, String symbol,
+    private SettlementRecord record(Long companyId, LocalDate tradeDate, LocalDate settlementDate, String symbol,
                                     BigDecimal settledShares, SettlementSource source) {
         return SettlementRecord.builder()
+                .companyId(companyId)
                 .tradeDate(tradeDate)
                 .settlementDate(settlementDate)
                 .symbol(symbol)

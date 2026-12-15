@@ -6,6 +6,6 @@ import java.util.Optional;
 
 public interface ReconciliationProfileRepository extends JpaRepository<ReconciliationProfile, Long> {
 
-    Optional<ReconciliationProfile> findByCode(String code);
+    Optional<ReconciliationProfile> findByCompanyId(Long companyId);
 
 }

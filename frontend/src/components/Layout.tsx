@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import {
   BookOpen,
+  Building2,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Compass,
   House,
+  KeyRound,
   LogOut,
   GitCompareArrows,
   LayoutDashboard,
@@ -35,6 +37,8 @@ interface NavItem {
   label: string
   icon: typeof LayoutDashboard
   hint: string
+  /** Shown only to the platform admin. */
+  platformAdminOnly?: boolean
 }
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -58,6 +62,8 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: 'Setup',
     items: [
       { to: '/profile', label: 'Profile', icon: SlidersHorizontal, hint: 'Precision, rounding and thresholds' },
+      { to: '/account', label: 'Account & access', icon: KeyRound, hint: 'Your password, people and API keys' },
+      { to: '/companies', label: 'Companies', icon: Building2, hint: 'Companies on this platform', platformAdminOnly: true },
     ],
   },
   {
@@ -69,11 +75,26 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   },
 ]
 
-const NAV = NAV_GROUPS.flatMap((g) => g.items)
+/** The menu this person sees: the Companies page only for the platform admin. */
+function visibleGroups(platformAdmin: boolean): { title: string; items: NavItem[] }[] {
+  const groups: { title: string; items: NavItem[] }[] = []
+  for (const group of NAV_GROUPS) {
+    const items: NavItem[] = []
+    for (const item of group.items) {
+      if (!item.platformAdminOnly || platformAdmin) {
+        items.push(item)
+      }
+    }
+    groups.push({ title: group.title, items })
+  }
+  return groups
+}
 
 export function Layout() {
   const { tradeDate } = useSession()
-  const { user } = useAuth()
+  const { user, isPlatformAdmin } = useAuth()
+  const groups = visibleGroups(isPlatformAdmin)
+  const NAV = groups.flatMap((g) => g.items)
   const overview = useOverview(tradeDate)
   const openAll = overview.data?.openBreaksAllDates
 
@@ -88,7 +109,7 @@ export function Layout() {
           </div>
         </Link>
         <nav className="flex-1 space-y-5 overflow-y-auto px-3" aria-label="Main">
-          {NAV_GROUPS.map((group) => (
+          {groups.map((group) => (
             <div key={group.title}>
               <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-ink-2 uppercase">{group.title}</div>
               <div className="space-y-0.5">
@@ -182,10 +203,9 @@ export function ThemeToggle() {
 }
 
 function TopBar() {
-  const { tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, actorEditable, setActor } = useSession()
+  const { tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate } = useSession()
   const [draft, setDraft] = useState(tradeDate ?? '')
   const [problem, setProblem] = useState<string | null>(null)
-  const [actorDraft, setActorDraft] = useState(actor)
 
   useEffect(() => {
     setDraft(tradeDate ?? '')
@@ -246,28 +266,7 @@ function TopBar() {
           </>
         ) : null}
       </div>
-      {actorEditable ? (
-        <label className="ml-auto flex items-center gap-2 text-xs text-ink-2">
-          <User className="size-4" aria-hidden />
-          <span className="flex items-center gap-1">
-            Your name <InfoTip text="Recorded in the audit trail for every action you take on a break." />
-          </span>
-          <input
-            value={actorDraft}
-            maxLength={100}
-            onChange={(e) => setActorDraft(e.target.value)}
-            onBlur={() => {
-              const name = actorDraft.trim()
-              if (name) setActor(name)
-              else setActorDraft(actor)
-            }}
-            className="h-8 w-32 rounded-lg border border-line bg-surface px-2 text-sm text-ink"
-            aria-label="Your name"
-          />
-        </label>
-      ) : (
-        <SignedInUser />
-      )}
+      <SignedInUser />
     </header>
   )
 }
@@ -292,10 +291,10 @@ function SignedInUser() {
   return (
     <div className="ml-auto flex items-center gap-3 text-xs">
       <User className="size-4 text-ink-2" aria-hidden />
-      <div className="leading-tight">
+      <Link to="/account" className="leading-tight hover:underline" title="Your account">
         <div className="text-sm text-ink">{user.displayName}</div>
         <div className="text-ink-2">{user.company.name}</div>
-      </div>
+      </Link>
       <Button size="sm" variant="ghost" busy={busy} icon={<LogOut className="size-4" aria-hidden />} onClick={() => void onSignOut()}>
         Sign out
       </Button>

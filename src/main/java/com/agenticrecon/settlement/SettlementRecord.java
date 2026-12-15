@@ -37,6 +37,10 @@ public class SettlementRecord {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** The company this row belongs to. Every query filters by it. */
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
     @Column(name = "trade_date", nullable = false)
     private LocalDate tradeDate;
 

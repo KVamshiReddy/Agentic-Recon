@@ -125,18 +125,18 @@ class ReconciliationApiTest extends ApiTestSupport {
         String breakId = JsonPath.read(json(mvc.perform(get("/api/breaks?runId=" + runId))), "$.content[0].breakId");
 
         mvc.perform(post("/api/breaks/" + breakId + "/review").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"actor\":\"alice\",\"note\":\"Checking the fills\"}"))
+                        .content("{\"note\":\"Checking the fills\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UNDER_REVIEW"));
 
         mvc.perform(post("/api/breaks/" + breakId + "/close").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"actor\":\"alice\",\"note\":\"Late fill booked to next day\"}"))
+                        .content("{\"note\":\"Late fill booked to next day\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.resolvedAt").exists());
 
         mvc.perform(post("/api/breaks/" + breakId + "/review").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"actor\":\"bob\",\"note\":\"Reopen\"}"))
+                        .content("{\"note\":\"Reopen\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(containsString("is CLOSED and cannot be moved to UNDER_REVIEW")));
 
@@ -154,12 +154,12 @@ class ReconciliationApiTest extends ApiTestSupport {
         String breakId = JsonPath.read(json(mvc.perform(get("/api/breaks?runId=" + runId))), "$.content[0].breakId");
 
         mvc.perform(post("/api/breaks/" + breakId + "/close").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"actor\":\"alice\",\"note\":\"  \"}"))
+                        .content("{\"note\":\"  \"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors", hasItem(containsString("note"))));
 
         mvc.perform(post("/api/breaks/BRK-nope/close").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"actor\":\"alice\",\"note\":\"x\"}"))
+                        .content("{\"note\":\"x\"}"))
                 .andExpect(status().isNotFound());
     }
 
@@ -189,7 +189,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         MockMultipartFile file = new MockMultipartFile("file", "dtcc.csv", "text/csv",
                 "symbol,settled_shares\nAAPL,1.23\nMSFT,2.00\n".getBytes());
         mvc.perform(multipart("/api/settlements/upload").file(file)
-                        .param("tradeDate", date).param("replace", "true").param("actor", "ops"))
+                        .param("tradeDate", date).param("replace", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("FILE"))
                 .andExpect(jsonPath("$.replaced").value(1))
@@ -205,7 +205,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         MockMultipartFile file = new MockMultipartFile("file", "bad.csv", "text/csv",
                 "symbol,settled_shares\nAAPL,1.234\n".getBytes());
         mvc.perform(multipart("/api/settlements/upload").file(file)
-                        .param("tradeDate", "2026-11-10").param("actor", "ops"))
+                        .param("tradeDate", "2026-11-10"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0]").value("line 2: 1.234 has more than 2 decimal places"));
     }
@@ -253,6 +253,7 @@ class ReconciliationApiTest extends ApiTestSupport {
     @Test
     void runsLeftRunningByARestartAreMarkedFailed() {
         runRepository.save(ReconciliationRun.builder()
+                .companyId(signedIn(ADMIN).companyId())
                 .runId("RUN-interrupted")
                 .tradeDate(LocalDate.of(2026, 11, 16))
                 .settlementDate(LocalDate.of(2026, 11, 17))

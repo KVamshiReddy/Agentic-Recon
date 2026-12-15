@@ -1,6 +1,46 @@
 {
   "components" : {
     "schemas" : {
+      "ApiKeyResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "keyPrefix" : {
+            "type" : "string"
+          },
+          "lastUsedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "revokedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "OPERATOR", "AGENT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "createdAt", "createdBy", "id", "keyPrefix", "lastUsedAt", "name", "revokedAt", "role" ],
+        "type" : "object"
+      },
       "AuditEntryResponse" : {
         "properties" : {
           "action" : {
@@ -19,6 +59,30 @@
           }
         },
         "required" : [ "action", "actor", "createdAt", "detail" ],
+        "type" : "object"
+      },
+      "AuthUserResponse" : {
+        "properties" : {
+          "apiKey" : {
+            "type" : "boolean"
+          },
+          "company" : {
+            "$ref" : "#/components/schemas/CompanyRef"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "roles" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "apiKey", "company", "displayName", "roles", "username" ],
         "type" : "object"
       },
       "AutoResolutionResult" : {
@@ -40,18 +104,13 @@
       },
       "BreakActionRequest" : {
         "properties" : {
-          "actor" : {
-            "maxLength" : 100,
-            "minLength" : 0,
-            "type" : "string"
-          },
           "note" : {
             "maxLength" : 2000,
             "minLength" : 0,
             "type" : "string"
           }
         },
-        "required" : [ "actor", "note" ],
+        "required" : [ "note" ],
         "type" : "object"
       },
       "BreakResponse" : {
@@ -116,6 +175,149 @@
           }
         },
         "required" : [ "category", "count" ],
+        "type" : "object"
+      },
+      "ChangePasswordRequest" : {
+        "properties" : {
+          "currentPassword" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "newPassword" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "currentPassword", "newPassword" ],
+        "type" : "object"
+      },
+      "CompanyRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "name" ],
+        "type" : "object"
+      },
+      "CompanyResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "createdAt", "name" ],
+        "type" : "object"
+      },
+      "CreateApiKeyRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "OPERATOR", "AGENT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "role" ],
+        "type" : "object"
+      },
+      "CreateCompanyRequest" : {
+        "properties" : {
+          "adminDisplayName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "adminPassword" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "adminUsername" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "code" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "adminDisplayName", "adminPassword", "adminUsername", "code", "name" ],
+        "type" : "object"
+      },
+      "CreateUserRequest" : {
+        "properties" : {
+          "displayName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "password" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "OPERATOR", "AGENT" ],
+            "type" : "string"
+          },
+          "username" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName", "password", "role", "username" ],
+        "type" : "object"
+      },
+      "CreatedApiKeyResponse" : {
+        "properties" : {
+          "apiKey" : {
+            "$ref" : "#/components/schemas/ApiKeyResponse"
+          },
+          "key" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "apiKey", "key" ],
+        "type" : "object"
+      },
+      "LoginRequest" : {
+        "properties" : {
+          "password" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "username" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "password", "username" ],
         "type" : "object"
       },
       "OverviewResponse" : {
@@ -255,11 +457,6 @@
       },
       "ProfileRequest" : {
         "properties" : {
-          "actor" : {
-            "maxLength" : 100,
-            "minLength" : 0,
-            "type" : "string"
-          },
           "autoResolveEnabled" : {
             "type" : "boolean"
           },
@@ -287,7 +484,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "actor", "autoResolveEnabled", "criticalThreshold", "ledgerScale", "name", "roundingThreshold", "settlementRounding", "settlementScale" ],
+        "required" : [ "autoResolveEnabled", "criticalThreshold", "ledgerScale", "name", "roundingThreshold", "settlementRounding", "settlementScale" ],
         "type" : "object"
       },
       "ProfileResponse" : {
@@ -429,6 +626,17 @@
           }
         },
         "required" : [ "autoResolved", "breaksDetected", "completedAt", "criticalBreaks", "criticalThreshold", "durationMs", "failureReason", "ledgerScale", "missingBreaks", "profileCode", "roundingBreaks", "roundingThreshold", "runId", "settlementDate", "settlementScale", "startedAt", "status", "superseded", "symbolsCompared", "toleranceBreaks", "tradeDate" ],
+        "type" : "object"
+      },
+      "SetPasswordRequest" : {
+        "properties" : {
+          "password" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "password" ],
         "type" : "object"
       },
       "SettingsResponse" : {
@@ -664,16 +872,425 @@
         },
         "required" : [ "fills", "symbols" ],
         "type" : "object"
+      },
+      "UpdateCompanyRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
+      "UpdateUserRequest" : {
+        "properties" : {
+          "displayName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "OPERATOR", "AGENT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName", "enabled", "role" ],
+        "type" : "object"
+      },
+      "UserResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "platformAdmin" : {
+            "type" : "boolean"
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "OPERATOR", "AGENT" ],
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "displayName", "enabled", "platformAdmin", "role", "username" ],
+        "type" : "object"
+      }
+    },
+    "securitySchemes" : {
+      "apiKey" : {
+        "description" : "An API key for agents and other programs: Authorization: Bearer ark_... An admin creates keys in the app (Account page) or with POST /api/admin/api-keys.",
+        "scheme" : "bearer",
+        "type" : "http"
       }
     }
   },
   "info" : {
-    "description" : "Fractional-share reconciliation: internal ledger vs T+1 settlement, at the precision set in the reconciliation profile.",
+    "description" : "Fractional-share reconciliation: internal ledger vs T+1 settlement, at the precision set in each company's reconciliation profile. People sign in at POST /api/auth/login (session cookie and CSRF token); programs send an API key. Every call sees only the caller's company.",
     "title" : "Agentic Recon API",
     "version" : "v1"
   },
   "openapi" : "3.0.1",
   "paths" : {
+    "/api/admin/api-keys" : {
+      "get" : {
+        "operationId" : "apiKeys",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ApiKeyResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      },
+      "post" : {
+        "operationId" : "createApiKey",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateApiKeyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreatedApiKeyResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/admin/api-keys/{id}/revoke" : {
+      "post" : {
+        "operationId" : "revokeApiKey",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiKeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/admin/companies" : {
+      "get" : {
+        "operationId" : "list_2",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CompanyResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "company-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateCompanyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompanyResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "company-controller" ]
+      }
+    },
+    "/api/admin/companies/{code}" : {
+      "put" : {
+        "operationId" : "rename",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateCompanyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompanyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "company-controller" ]
+      }
+    },
+    "/api/admin/users" : {
+      "get" : {
+        "operationId" : "users",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/UserResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      },
+      "post" : {
+        "operationId" : "createUser",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateUserRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/admin/users/{username}" : {
+      "put" : {
+        "operationId" : "updateUser",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "username",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/admin/users/{username}/password" : {
+      "post" : {
+        "operationId" : "setPassword",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "username",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/auth/login" : {
+      "post" : {
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthUserResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/logout" : {
+      "post" : {
+        "operationId" : "logout",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthUserResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/password" : {
+      "post" : {
+        "operationId" : "changePassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
     "/api/breaks" : {
       "get" : {
         "operationId" : "search",
@@ -868,6 +1485,42 @@
     "/api/breaks/{breakId}/escalate" : {
       "post" : {
         "operationId" : "escalate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BreakActionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreakResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}/notes" : {
+      "post" : {
+        "operationId" : "note",
         "parameters" : [ {
           "in" : "path",
           "name" : "breakId",
@@ -1215,7 +1868,7 @@
     },
     "/api/settlements" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "in" : "query",
           "name" : "tradeDate",
@@ -1340,15 +1993,6 @@
           "schema" : {
             "default" : false,
             "type" : "boolean"
-          }
-        }, {
-          "in" : "query",
-          "name" : "actor",
-          "required" : true,
-          "schema" : {
-            "maxLength" : 100,
-            "minLength" : 0,
-            "type" : "string"
           }
         } ],
         "requestBody" : {
@@ -1512,5 +2156,8 @@
         "tags" : [ "trade-controller" ]
       }
     }
-  }
+  },
+  "security" : [ {
+    "apiKey" : [ ]
+  } ]
 }

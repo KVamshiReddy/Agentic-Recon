@@ -30,7 +30,7 @@ class ProfileApiTest extends ApiTestSupport {
                             String roundingThreshold, String criticalThreshold) throws Exception {
         String body = """
                 {"name":"Test profile","ledgerScale":%d,"settlementScale":%d,"settlementRounding":"%s",
-                 "roundingThreshold":%s,"criticalThreshold":%s,"autoResolveEnabled":true,"actor":"ops"}
+                 "roundingThreshold":%s,"criticalThreshold":%s,"autoResolveEnabled":true}
                 """.formatted(ledgerScale, settlementScale, rounding, roundingThreshold, criticalThreshold);
         mvc.perform(put("/api/profile").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
@@ -72,7 +72,7 @@ class ProfileApiTest extends ApiTestSupport {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.roundingBreaks").value(1))
                 .andExpect(jsonPath("$.autoResolved").value(1))
-                .andExpect(jsonPath("$.profileCode").value("DEFAULT"))
+                .andExpect(jsonPath("$.profileCode").value(COMPANY))
                 .andExpect(jsonPath("$.ledgerScale").value(6))
                 .andExpect(jsonPath("$.settlementScale").value(2))
                 .andExpect(jsonPath("$.roundingThreshold").value("0.01"))
@@ -111,7 +111,7 @@ class ProfileApiTest extends ApiTestSupport {
         MockMultipartFile file = new MockMultipartFile("file", "clearing.csv", "text/csv",
                 "symbol,settled_shares\nAAPL,3.5\n".getBytes());
         mvc.perform(multipart("/api/settlements/upload").file(file)
-                        .param("tradeDate", date).param("replace", "true").param("actor", "ops"))
+                        .param("tradeDate", date).param("replace", "true"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0]").value("line 2: 3.5 has more than 0 decimal places"));
     }
@@ -120,7 +120,7 @@ class ProfileApiTest extends ApiTestSupport {
     void invalidProfileIsRejectedWithEveryProblem() throws Exception {
         String body = """
                 {"name":"Bad","ledgerScale":19,"settlementScale":-1,"settlementRounding":"UNNECESSARY",
-                 "roundingThreshold":1,"criticalThreshold":0.5,"autoResolveEnabled":true,"actor":"ops"}
+                 "roundingThreshold":1,"criticalThreshold":0.5,"autoResolveEnabled":true}
                 """;
         mvc.perform(put("/api/profile").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
@@ -135,7 +135,7 @@ class ProfileApiTest extends ApiTestSupport {
         mvc.perform(get("/api/profile/history"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[-1:].action").value(contains("UPDATED")))
-                .andExpect(jsonPath("$[-1:].actor").value(contains("ops")))
+                .andExpect(jsonPath("$[-1:].actor").value(contains(ADMIN)))
                 .andExpect(jsonPath("$[-1:].detail").value(contains("ledgerScale 5 -> 3")));
     }
 

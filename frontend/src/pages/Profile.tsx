@@ -8,11 +8,12 @@ import type { RoundingRule } from '../lib/decimal'
 import { dateTime } from '../lib/format'
 import { ROUNDING_RULES, exampleTrade, placesText, roundingLabel, type Precision } from '../lib/precision'
 import { useSession } from '../state/session'
+import { useAuth } from '../state/auth'
 
 const MAX_SCALE = 18
 
 /** Ready-made settings for common kinds of firm. Picking one only fills the form. */
-const PRESETS: { label: string; values: Omit<ProfileForm, 'actor' | 'name'> }[] = [
+const PRESETS: { label: string; values: Omit<ProfileForm, 'name'> }[] = [
   {
     label: 'Fractional broker: 8 decimals vs 2 (default)',
     values: { ledgerScale: 8, settlementScale: 2, settlementRounding: 'HALF_UP', roundingThreshold: '0.005', criticalThreshold: '0.1', autoResolveEnabled: true },
@@ -31,7 +32,7 @@ const PRESETS: { label: string; values: Omit<ProfileForm, 'actor' | 'name'> }[] 
   },
 ]
 
-function formFrom(profile: Profile, actor: string): ProfileForm {
+function formFrom(profile: Profile): ProfileForm {
   return {
     name: profile.name,
     ledgerScale: profile.ledgerScale,
@@ -40,7 +41,6 @@ function formFrom(profile: Profile, actor: string): ProfileForm {
     roundingThreshold: profile.roundingThreshold,
     criticalThreshold: profile.criticalThreshold,
     autoResolveEnabled: profile.autoResolveEnabled,
-    actor,
   }
 }
 
@@ -85,13 +85,14 @@ export function ProfilePage() {
 
 function ProfileEditor({ profile }: { profile: Profile }) {
   const { actor } = useSession()
+  const { isAdmin } = useAuth()
   const save = useUpdateProfile()
-  const [form, setForm] = useState<ProfileForm>(() => formFrom(profile, actor))
+  const [form, setForm] = useState<ProfileForm>(() => formFrom(profile))
 
   // Start again from the saved values whenever they change (after a save, or on another tab).
   useEffect(() => {
-    setForm(formFrom(profile, actor))
-  }, [profile, actor])
+    setForm(formFrom(profile))
+  }, [profile])
 
   const set = <K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
@@ -104,10 +105,17 @@ function ProfileEditor({ profile }: { profile: Profile }) {
   }
 
   const scalesValid = isScale(form.ledgerScale) && isScale(form.settlementScale)
-  const changed = JSON.stringify(form) !== JSON.stringify(formFrom(profile, actor))
+  const changed = JSON.stringify(form) !== JSON.stringify(formFrom(profile))
 
   return (
-    <Card title="Settings" subtitle={`Saved changes are recorded in the audit log as ${actor}.`}>
+    <Card
+      title="Settings"
+      subtitle={
+        isAdmin
+          ? `Saved changes are recorded in the audit log as ${actor}.`
+          : 'Only an admin of your company can change these settings. You can try values and see the preview.'
+      }
+    >
       <div className="space-y-5">
         <Field label="Start from a common setup" hint="Fills the form below. Nothing is saved until you press Save.">
           <Select
@@ -200,8 +208,9 @@ function ProfileEditor({ profile }: { profile: Profile }) {
             variant="primary"
             icon={<Save className="size-4" aria-hidden />}
             busy={save.isPending}
-            disabled={!changed || !scalesValid}
-            onClick={() => save.mutate({ ...form, name: form.name.trim(), actor })}
+            disabled={!changed || !scalesValid || !isAdmin}
+            title={isAdmin ? undefined : 'Only an admin can save the profile'}
+            onClick={() => save.mutate({ ...form, name: form.name.trim() })}
           >
             Save
           </Button>
@@ -210,7 +219,7 @@ function ProfileEditor({ profile }: { profile: Profile }) {
             disabled={!changed || save.isPending}
             onClick={() => {
               save.reset()
-              setForm(formFrom(profile, actor))
+              setForm(formFrom(profile))
             }}
           >
             Undo changes

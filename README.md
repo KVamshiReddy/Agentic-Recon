@@ -36,12 +36,14 @@ and give the app the password through an environment variable (PowerShell; reope
 
 ```bash
 ./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-./mvnw test                     # 56 backend + 33 frontend tests; needs Docker running
+./mvnw test                     # 67 backend + 37 frontend tests; needs Docker running
 ```
 
 **Tests** start their own throwaway PostgreSQL in Docker (Testcontainers), so Docker Desktop must be running. They never touch your database.
 
 **No PostgreSQL?** Run on embedded H2 instead, stored in `./data/`: `mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"`. The H2 console is then at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/agentic_recon`, user `sa`, empty password).
+
+**Signing in:** at the very first start the app creates the platform admin, `admin`. Set `ADMIN_PASSWORD` before that first start to choose the password; otherwise a random one is written to the log once. Sign in, change it under **Account & access**, then add people, API keys for agents, or more companies. Details: [`frontend/AUTH.md`](frontend/AUTH.md).
 
 Then open **http://localhost:8080**. The first build downloads Node into `target/` (cached in `~/.m2` afterwards) to build the UI; you don't need Node installed. For a backend-only build, add `-Dskip.npm -Dskip.installnodenpm`.
 
@@ -51,28 +53,31 @@ Then open **http://localhost:8080**. The first build downloads Node into `target
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | Database | pgAdmin → database `agentic_recon` |
 
-To start from empty, drop and recreate the `agentic_recon` database (or, on H2, delete `./data/`). The server listens on `127.0.0.1` only, because the API has no authentication.
+To start from empty, drop and recreate the `agentic_recon` database (or, on H2, delete `./data/`). The server listens on `127.0.0.1` only: passwords and API keys must only travel over HTTPS, so put an HTTPS proxy in front before opening it to a network.
 
 ### Walk the flow
 
-```bash
-D=2026-12-10   # any business day
+Every call needs a sign-in. For `curl`, create an API key with the **Operator** role under **Account & access** and use it:
 
+```bash
+KEY=ark_...    # the key, shown once when you create it
+D=2026-12-10   # any business day
+AUTH="Authorization: Bearer $KEY"
 # 1. Trades: 200 random fills, recorded at the ledger precision (8dp by default)
-curl -X POST "localhost:8080/api/trades/simulate?count=200&tradeDate=$D"
+curl -H "$AUTH" -X POST "localhost:8080/api/trades/simulate?count=200&tradeDate=$D"
 
 # 2. Settlement: the clearing house view (2dp by default), settling T+1.
 #    The fault parameters inject discrepancies so every break category appears.
-curl -X POST "localhost:8080/api/settlements/generate?tradeDate=$D&missing=1&phantom=1&tolerance=1&critical=1"
+curl -H "$AUTH" -X POST "localhost:8080/api/settlements/generate?tradeDate=$D&missing=1&phantom=1&tolerance=1&critical=1"
 
 # 3. Reconcile
-curl -X POST "localhost:8080/api/runs?tradeDate=$D"
+curl -H "$AUTH" -X POST "localhost:8080/api/runs?tradeDate=$D"
 
 # 4. Work the open breaks
-curl "localhost:8080/api/breaks?open=true&tradeDate=$D"
-curl -X POST "localhost:8080/api/breaks/{breakId}/close" \
-     -H "Content-Type: application/json" -d '{"actor":"alice","note":"Late fill, booked next day"}'
-curl "localhost:8080/api/breaks/{breakId}/audit"
+curl -H "$AUTH" "localhost:8080/api/breaks?open=true&tradeDate=$D"
+curl -H "$AUTH" -X POST "localhost:8080/api/breaks/{breakId}/close" \
+     -H "Content-Type: application/json" -d '{"note":"Late fill, booked next day"}'
+curl -H "$AUTH" "localhost:8080/api/breaks/{breakId}/audit"
 ```
 
 `tradeDate` is optional everywhere. It defaults to today in the market time zone, or the last business day on weekends and holidays. An explicit date must be a business day.
@@ -147,10 +152,12 @@ The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV; invalid lines are reported by line number |
 | **Trades** | Simulate fills and browse the ledger |
-| **Sign in** (`/login`) | Appears once the backend provides `/api/auth/*` (see `frontend/AUTH.md`); until then the app runs without accounts |
-| **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history |
+| **Sign in** (`/login`) | Username and password. Every page needs a sign-in, and shows only your company's data |
+| **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history. Admins save; everyone can preview |
+| **Account & access** | Change your password. Admins also manage the company's people (role, disable, reset password) and API keys for agents |
+| **Companies** | Platform admin only: add a company with its first admin, rename companies |
 
-Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date and your name in the top bar apply to every screen; your name is what the audit trail records. There are light and dark themes.
+Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date in the top bar applies to every screen. The top bar also shows who is signed in; that username is what the audit trail records. There are light and dark themes.
 
 **Developing the UI:** run the backend (`./mvnw spring-boot:run`), then in `frontend/` run `npm install` and `npm run dev` and open http://localhost:5173. Vite forwards `/api` to port 8080.
 
@@ -182,6 +189,8 @@ Every working page has a collapsible "How to read this page" box, and terms like
 
 ## API
 
+Every endpoint needs a signed-in person (session cookie and CSRF token, as the web app does) or an API key (`Authorization: Bearer ark_...`), and sees only the caller's company. A call the caller's role does not allow answers `403`. The roles per endpoint are in [`docs/AGENTS.md`](docs/AGENTS.md#3-what-each-role-may-do).
+
 All list endpoints are paged: `?page=0&size=50&sort=field,desc` (max size 200). Responses look like `{"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}`.
 
 **Trades**
@@ -195,7 +204,7 @@ GET  /api/trades?tradeDate=&symbol=
 **Settlement**
 ```
 POST /api/settlements/generate?tradeDate=&replace=&missing=&phantom=&tolerance=&critical=
-POST /api/settlements/upload?tradeDate=&replace=&actor=     multipart "file": CSV symbol,settled_shares
+POST /api/settlements/upload?tradeDate=&replace=            multipart "file": CSV symbol,settled_shares
 GET  /api/settlements?tradeDate=
 ```
 
@@ -205,7 +214,7 @@ GET  /api/positions?tradeDate=
 GET  /api/overview?tradeDate=                        dashboard summary for one trade date
 GET  /api/settings                                    current trade date, holidays, thresholds, scales
 GET  /api/profile                                     the reconciliation profile (precision, rounding, thresholds)
-PUT  /api/profile                                     change it (audited)
+PUT  /api/profile                                     change it (audited; ADMIN)
 GET  /api/profile/history                             every change made to the profile
 ```
 
@@ -222,9 +231,19 @@ POST /api/runs/{runId}/auto-resolve
 GET  /api/breaks?status=&open=&category=&symbol=&runId=&tradeDate=
 GET  /api/breaks/{breakId}
 GET  /api/breaks/{breakId}/audit
-POST /api/breaks/{breakId}/review                 body: {"actor": "...", "note": "..."}
+POST /api/breaks/{breakId}/notes                  body: {"note": "..."}   adds to the audit trail, status unchanged
+POST /api/breaks/{breakId}/review                 body: {"note": "..."}
 POST /api/breaks/{breakId}/escalate
-POST /api/breaks/{breakId}/close
+POST /api/breaks/{breakId}/close                  people and OPERATOR keys only, never AGENT keys
+```
+
+**Sign-in and administration** (see [`frontend/AUTH.md`](frontend/AUTH.md))
+```
+GET  /api/auth/me  ·  POST /api/auth/login  ·  POST /api/auth/logout  ·  POST /api/auth/password
+GET  /api/admin/users  ·  POST /api/admin/users  ·  PUT /api/admin/users/{username}
+POST /api/admin/users/{username}/password                                      ADMIN
+GET  /api/admin/api-keys  ·  POST /api/admin/api-keys  ·  POST /api/admin/api-keys/{id}/revoke   ADMIN
+GET  /api/admin/companies  ·  POST /api/admin/companies  ·  PUT /api/admin/companies/{code}  platform admin
 ```
 
 ### Settlement file format
@@ -249,7 +268,7 @@ reconciliation:
   holidays: [2026-12-25, 2027-01-01]    # skipped by T+1, rejected as trade dates
 ```
 
-Precision, rounding and thresholds live in the **reconciliation profile**, stored in the database (table `reconciliation_profiles`, created by `V2__precision_profile.sql`). Read it with `GET /api/profile` and change it with `PUT /api/profile`:
+Precision, rounding and thresholds live in each company's **reconciliation profile**, stored in the database (table `reconciliation_profiles`). A new company starts with the defaults below. Read it with `GET /api/profile`; an admin changes it on the Profile page or with `PUT /api/profile`:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -260,10 +279,10 @@ Precision, rounding and thresholds live in the **reconciliation profile**, store
 | `criticalThreshold` | 0.1 | \|diff\| > this → CRITICAL (must be above `roundingThreshold`) |
 | `autoResolveEnabled` | true | false → ROUNDING breaks stay DETECTED until resolved by hand |
 
-```bash
-curl -X PUT localhost:8080/api/profile -H 'Content-Type: application/json' -d '{
-  "name":"6dp broker","ledgerScale":6,"settlementScale":2,"settlementRounding":"DOWN",
-  "roundingThreshold":0.01,"criticalThreshold":0.5,"autoResolveEnabled":true,"actor":"ops"}'
+```json
+PUT /api/profile
+{"name":"6dp broker","ledgerScale":6,"settlementScale":2,"settlementRounding":"DOWN",
+ "roundingThreshold":0.01,"criticalThreshold":0.5,"autoResolveEnabled":true}
 ```
 
 A change applies from then on. Data already recorded is never rounded, every change is audited (`GET /api/profile/history`), and each run stores a copy of the settings it used.
@@ -277,10 +296,10 @@ These are deliberately left to build by hand, as learning projects. The code has
 - **Kafka:** put a consumer in front of `LedgerService.record(TradeEvent)`. `TradeEvent` is already a standalone message type, and the duplicate check makes redelivery safe.
 - **Resilience:** retry and circuit breaking around ledger writes and runs. A failed write should go to a dead-letter queue, never be silently dropped.
 - **Monitoring:** run and break metrics (Micrometer/Actuator), dashboards, alerting on `FAILED` runs and ageing breaks.
-- **Agentic tool calling:** an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. The audit log's `actor` field already records who acted.
+- **Agentic tool calling:** an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. Ready for it: API keys with an `AGENT` role (read, note, review, escalate, never close), notes on breaks, and the audit trail recording `apikey:<name>`. See [`docs/AGENTS.md`](docs/AGENTS.md).
 - **Frontend:** an operations view over open breaks.
 - **PostgreSQL partitioning:** range-partition `trade_records` by `trade_date` once volumes grow.
-- **Authentication and multi-tenancy:** needed before the API listens on anything other than localhost. The UI side is done (login screen, signed-in user, CSRF, 401 handling); see [`frontend/AUTH.md`](frontend/AUTH.md) for the endpoints the backend must provide and how to try the screens with a mock.
+- **Sign-in hardening:** lock out or slow down repeated wrong passwords, sign-in through an external provider (OIDC), and shared sessions for more than one app instance. See [`frontend/AUTH.md`](frontend/AUTH.md).
 
 ---
 
@@ -290,6 +309,8 @@ These are deliberately left to build by hand, as learning projects. The code has
 src/main/java/com/agenticrecon/
 ├── AgenticReconApplication.java
 ├── audit/           AuditLog, AuditService, AuditEntryResponse
+├── auth/            SecurityConfig (who may call what), AuthController (/api/auth),
+│                    companies, users, API keys, admin endpoints, BootstrapAdmin
 ├── breaks/          Break, BreakStatus (state machine), BreakCategory, BreakClassifier,
 │                    BreakService, BreakController, BreakFilter, request/response types
 ├── common/          TradingCalendar (T+1), Decimals, error/ (exceptions, GlobalExceptionHandler)
@@ -307,13 +328,16 @@ src/main/java/com/agenticrecon/
 
 src/main/resources/
 ├── application.yml
-└── db/migration/    V1__create_schema.sql, V2__precision_profile.sql
+└── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
+                     V3__companies_users_tenancy.sql
 
 src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest
 ├── common/          TradingCalendarTest
 ├── settlement/      SettlementCsvParserTest
 ├── ReconciliationApiTest     end to end through the HTTP API
+├── AuthApiTest               sign-in, CSRF, roles, API keys, people, companies
+├── TenantIsolationTest       one company never sees or changes another's data
 ├── RunFailureTest            failed runs are recorded and leave nothing behind
 └── OpenApiSnapshotTest       keeps frontend/openapi.json in step with the API
 

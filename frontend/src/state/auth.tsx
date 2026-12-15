@@ -1,7 +1,16 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AUTH_REQUIRED_EVENT } from '../api/client'
-import { fetchAuthState, signIn, signOut, type AuthState, type AuthUser } from '../api/auth'
+import {
+  fetchAuthState,
+  isAdmin,
+  isOperator,
+  isPlatformAdmin,
+  signIn,
+  signOut,
+  type AuthState,
+  type AuthUser,
+} from '../api/auth'
 
 interface Auth {
   /** Undefined while the first check is in flight, or if the backend could not be reached. */
@@ -13,6 +22,12 @@ interface Auth {
   signIn: (username: string, password: string) => Promise<AuthUser>
   signOut: () => Promise<void>
   signingIn: boolean
+  /** May change the profile and manage people and API keys. */
+  isAdmin: boolean
+  /** May record, load, run and close breaks. */
+  isOperator: boolean
+  /** May create companies. */
+  isPlatformAdmin: boolean
 }
 
 const AuthContext = createContext<Auth | null>(null)
@@ -66,6 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signIn: (username, password) => login.mutateAsync({ username, password }),
     signOut: () => logout.mutateAsync(),
     signingIn: login.isPending,
+    isAdmin: isAdmin(user),
+    isOperator: isOperator(user),
+    isPlatformAdmin: isPlatformAdmin(user),
   }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

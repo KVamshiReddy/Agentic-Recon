@@ -12,6 +12,7 @@ import java.time.LocalDate;
  * and the duplicate check in LedgerService already makes redelivery safe.
  */
 public record TradeEvent(
+        Long companyId,
         String fillId,
         String userId,
         String symbol,

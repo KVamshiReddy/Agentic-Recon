@@ -149,7 +149,7 @@ function ActionForm({ brk }: { brk: Break }) {
   const run = (action: BreakAction) => {
     setPending(action)
     mutation.mutate(
-      { breakId: brk.breakId, action, actor, note: note.trim() },
+      { breakId: brk.breakId, action, note: note.trim() },
       { onSettled: () => setPending(null) },
     )
   }

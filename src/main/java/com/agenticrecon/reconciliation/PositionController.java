@@ -1,5 +1,6 @@
 package com.agenticrecon.reconciliation;
 
+import com.agenticrecon.auth.SignedInUser;
 import com.agenticrecon.breaks.BreakCategory;
 import com.agenticrecon.breaks.BreakClassifier;
 import com.agenticrecon.common.Decimals;
@@ -12,6 +13,7 @@ import com.agenticrecon.settlement.SettlementRecord;
 import com.agenticrecon.settlement.SettlementRecordRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,17 +47,19 @@ public class PositionController {
     @GetMapping
     @Transactional(readOnly = true)
     public List<PositionView> positions(
+            @AuthenticationPrincipal SignedInUser user,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate) {
 
         LocalDate date = calendar.resolveTradeDate(tradeDate);
-        ReconciliationProfile profile = profileService.current();
+        Long companyId = user.companyId();
+        ReconciliationProfile profile = profileService.current(companyId);
 
         Map<String, BigDecimal> ledger = new HashMap<>();
-        for (SymbolPosition position : tradeRecordRepository.sumPositionsByTradeDate(date)) {
+        for (SymbolPosition position : tradeRecordRepository.sumPositionsByTradeDate(companyId, date)) {
             ledger.put(position.symbol(), position.shares());
         }
         Map<String, BigDecimal> settled = new HashMap<>();
-        for (SettlementRecord record : settlementRecordRepository.findByTradeDateOrderBySymbol(date)) {
+        for (SettlementRecord record : settlementRecordRepository.findByCompanyIdAndTradeDateOrderBySymbol(companyId, date)) {
             settled.put(record.getSymbol(), record.getSettledShares());
         }
 
