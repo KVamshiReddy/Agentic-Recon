@@ -2,10 +2,10 @@
 
 A reconciliation engine for fractional-share trading. It compares an 8-decimal internal ledger against a 2-decimal T+1 settlement file, sorts every discrepancy by severity, resolves the provably harmless ones, and leaves an audit trail for the rest. It is the base layer for an agentic resolution stack.
 
-**Stack:** Java 21 · Spring Boot 3.5 · Spring Data JPA · Flyway · H2 (embedded) · Bean Validation · springdoc-openapi · JUnit 5
+**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
 **Frontend:** React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS · types generated from the OpenAPI spec
 
-Runs with **only Java 21 installed**: no Docker, no database server, no external services.
+Needs **Java 21** and **PostgreSQL** to run, and **Docker** to run the tests. No Node install is needed: the build fetches its own. With the `h2` profile it runs on Java alone, with an embedded database.
 
 ---
 
@@ -309,8 +309,9 @@ These are deliberately left to build by hand, as learning projects. The code has
 src/main/java/com/agenticrecon/
 ├── AgenticReconApplication.java
 ├── audit/           AuditLog, AuditService, AuditEntryResponse
-├── auth/            SecurityConfig (who may call what), AuthController (/api/auth),
-│                    companies, users, API keys, admin endpoints, BootstrapAdmin
+├── auth/            SecurityConfig (who may call what), Role, ApiKeyAuthenticationFilter,
+│                    AuthController (/api/auth), AdminController (people, API keys),
+│                    CompanyController, AppUser, ApiKey, Company, BootstrapAdmin
 ├── breaks/          Break, BreakStatus (state machine), BreakCategory, BreakClassifier,
 │                    BreakService, BreakController, BreakFilter, request/response types
 ├── common/          TradingCalendar (T+1), Decimals, error/ (exceptions, GlobalExceptionHandler)
@@ -327,7 +328,7 @@ src/main/java/com/agenticrecon/
                      SettlementController, SettlementRecord
 
 src/main/resources/
-├── application.yml
+├── application.yml   PostgreSQL by default; the "h2" profile at the end of the file
 └── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
                      V3__companies_users_tenancy.sql
 
@@ -335,16 +336,25 @@ src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest
 ├── common/          TradingCalendarTest
 ├── settlement/      SettlementCsvParserTest
-├── ReconciliationApiTest     end to end through the HTTP API
-├── AuthApiTest               sign-in, CSRF, roles, API keys, people, companies
-├── TenantIsolationTest       one company never sees or changes another's data
-├── RunFailureTest            failed runs are recorded and leave nothing behind
-└── OpenApiSnapshotTest       keeps frontend/openapi.json in step with the API
+├── ReconciliationApiTest        end to end through the HTTP API
+├── ProfileApiTest               precision profiles: validation, history, runs keep their settings
+├── AuthApiTest                  sign-in, CSRF, roles, API keys, people, companies
+├── TenantIsolationTest          one company never sees or changes another's data
+├── RunFailureTest               failed runs are recorded and leave nothing behind
+├── OpenApiSnapshotTest          keeps frontend/openapi.json in step with the API
+├── ApiTestSupport               shared helpers: sign-in, API keys, requests
+└── TestcontainersConfiguration  the throwaway PostgreSQL the tests run against
 
 frontend/
 ├── openapi.json     API contract snapshot (types are generated from it)
-├── src/api/         typed client, React Query hooks
-├── src/components/  layout, tables, charts, break panel, badges
-├── src/pages/       Overview, Positions, Breaks, Runs, RunDetail, Settlement, Trades
-└── src/lib/         decimal, calendar and break-state helpers (with tests)
+├── AUTH.md          how sign-in, roles and API keys work
+├── src/api/         typed client, React Query hooks, sign-in calls
+├── src/state/       who is signed in; selected trade date and theme
+├── src/components/  layout, sign-in gate, tables, charts, break panel, badges, help boxes
+├── src/pages/       Home, Tour, Dashboard, Positions, Breaks, Runs, RunDetail, Settlement,
+│                    Trades, Profile, Login, Account, Companies, NotFound
+└── src/lib/         decimal, precision, calendar and break-state helpers (with tests)
+
+docs/
+└── AGENTS.md        building an agent against the API: keys, roles, a triage loop
 ```

@@ -13,7 +13,7 @@
 	<artifactId>agentic-recon</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>agentic-recon</name>
-	<description>Agentic reconciliation engine — core reconciliation logic, runs fully locally on embedded H2</description>
+	<description>Agentic reconciliation engine — core reconciliation logic, PostgreSQL by default, embedded H2 as a fallback</description>
 
 	<properties>
 		<java.version>21</java.version>
