@@ -1,0 +1,14 @@
+# A single Kafka broker for local runs of the Kafka ingestion (KRaft mode, no
+# ZooKeeper). Start it, then run the app with KAFKA_ENABLED=true:
+#
+#   docker compose up -d
+#
+# The image's built-in settings already give a one-node broker on
+# localhost:9092. Messages are kept only while the container exists:
+# "docker compose down" throws them away.
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    container_name: agentic-recon-kafka
+    ports:
+      - "9092:9092"

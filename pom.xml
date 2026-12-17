@@ -92,6 +92,13 @@
 			<artifactId>spring-ai-starter-model-bedrock-converse</artifactId>
 		</dependency>
 
+		<!-- Trade fills from a Kafka topic, a third way into the ledger next to the
+		     REST API and the simulator. Off unless KAFKA_ENABLED=true (application.yml). -->
+		<dependency>
+			<groupId>org.springframework.kafka</groupId>
+			<artifactId>spring-kafka</artifactId>
+		</dependency>
+
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
@@ -122,6 +129,12 @@
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- A throwaway Kafka broker in Docker, for the Kafka ingestion tests only. -->
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>kafka</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

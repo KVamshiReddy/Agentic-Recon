@@ -2,7 +2,7 @@
 
 A reconciliation engine for fractional-share trading. It compares an 8-decimal internal ledger against a 2-decimal T+1 settlement file, sorts every discrepancy by severity, resolves the provably harmless ones, and leaves an audit trail for the rest. It is the base layer for an agentic resolution stack.
 
-**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
+**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring for Apache Kafka · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
 **Frontend:** React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS · types generated from the OpenAPI spec
 
 Needs **Java 21** and **PostgreSQL** to run, and **Docker** to run the tests. No Node install is needed: the build fetches its own. With the `h2` profile it runs on Java alone, with an embedded database.
@@ -36,7 +36,7 @@ and give the app the password through an environment variable (PowerShell; reope
 
 ```bash
 ./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-./mvnw test                     # 93 backend + 37 frontend tests; needs Docker running
+./mvnw test                     # 100 backend + 37 frontend tests; needs Docker running
 ```
 
 **Tests** start their own throwaway PostgreSQL in Docker (Testcontainers), so Docker Desktop must be running. They never touch your database.
@@ -319,13 +319,57 @@ To turn it on:
 
 The log says `AI column suggestions are on` at startup. Each suggestion is one call of at most 2,000 output tokens, with a 30-second timeout. A failed or unusable answer never blocks an upload: the person picks the columns instead. Setting a monthly budget alarm in AWS Billing is worth it.
 
+### Kafka ingestion
+
+Trade fills can also arrive on a Kafka topic, a third way into the ledger next to `POST /api/trades` and the simulator. The consumer calls the same `LedgerService.record`, with the same validation, so a fill is treated the same whichever way it comes in. Off by default: without it the app never connects to a broker.
+
+To try it locally (needs Docker):
+
+```powershell
+docker compose up -d                       # one Kafka broker on localhost:9092 (compose.yaml)
+$env:KAFKA_ENABLED = "true"
+.\mvnw.cmd spring-boot:run
+```
+
+The app creates both topics at startup if they are missing. Send a fill (the company code is the one in the admin screens):
+
+```powershell
+docker exec -it agentic-recon-kafka /opt/kafka/bin/kafka-console-producer.sh `
+  --bootstrap-server localhost:9092 --topic trades.fills `
+  --property parse.key=true --property key.separator="|"
+```
+```text
+ACME:fill_1|{"companyCode":"ACME","fillId":"fill_1","userId":"user_1","symbol":"AAPL","shares":"0.26392188","price":"189.45","notional":"50.00","tradeDate":"2026-12-17"}
+```
+
+**Message format:** JSON with `companyCode, fillId, userId, symbol, shares, price, notional, tradeDate`. A message has no sign-in, so it names its company by code. Send the numbers as **strings**, because some producers turn JSON numbers into doubles and lose decimal places. Plain numbers are accepted too. Use `companyCode:fillId` as the key.
+
+**When a fill can't be recorded:**
+
+| Outcome | What happens |
+|---|---|
+| Recorded, or already in the ledger | Done. A redelivered fill is skipped as a duplicate, never counted twice. |
+| Can never be recorded: bad JSON, a failed check, an unknown company, not a business day, too many decimal places | Sent straight to the dead-letter topic |
+| Might pass later: the database briefly down, a timeout | Retried 3 times, 1 second apart, then sent to the dead-letter topic |
+
+A message is never dropped silently. The dead-letter copy keeps the original text, and its headers carry the error (`kafka_dlt-exception-message`) and the original topic, partition and offset. Read the dead-letter topic with `kafka-console-consumer.sh --topic trades.fills.DLT --from-beginning --property print.headers=true`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KAFKA_ENABLED` | `false` | `true` starts the consumer |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | the broker |
+| `KAFKA_GROUP_ID` | `agentic-recon-ledger` | consumer group; every app instance uses the same one |
+| `KAFKA_FILLS_TOPIC` | `trades.fills` | topic read |
+| `KAFKA_DEAD_LETTER_TOPIC` | `trades.fills.DLT` | where failed messages go |
+
+The partition count, replicas and retry timing are under `app.kafka` in `application.yml`. A new consumer group starts from the oldest message (`auto-offset-reset: earliest`), so fills sent before the app first connected are not missed.
+
 ---
 
 ## Roadmap
 
 These are deliberately left to build by hand, as learning projects. The code has seams ready for each.
 
-- **Kafka:** put a consumer in front of `LedgerService.record(TradeEvent)`. `TradeEvent` is already a standalone message type, and the duplicate check makes redelivery safe.
 - **Resilience:** retry and circuit breaking around ledger writes and runs. A failed write should go to a dead-letter queue, never be silently dropped.
 - **Monitoring:** run and break metrics (Micrometer/Actuator), dashboards, alerting on `FAILED` runs and ageing breaks.
 - **Agentic tool calling:** the Spring AI and Bedrock setup is in place (see [AI](#ai-spring-ai--amazon-bedrock)); next is an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. Ready for it: API keys with an `AGENT` role (read, note, review, escalate, never close), notes on breaks, and the audit trail recording `apikey:<name>`. See [`docs/AGENTS.md`](docs/AGENTS.md).
@@ -350,6 +394,8 @@ src/main/java/com/agenticrecon/
 ├── config/          ReconciliationProperties (validated), TimeConfig (Clock),
 │                    OpenApiConfig, SpaConfig (serves the UI, deep links), AiConfig (AI on/off)
 ├── ingest/          TradeController, TradeSimulator, request/response types
+│   └── kafka/       TradeFillListener (fills from Kafka), TradeFillMessage, KafkaIngestConfig
+│                    (topics, retries, dead-letter topic)
 ├── ledger/          TradeEvent, TradeRecord, LedgerService, TradeRecordRepository
 ├── overview/        OverviewController (/api/overview, /api/settings)
 ├── profile/         ReconciliationProfile (precision, rounding, thresholds), ProfileService,
@@ -376,9 +422,11 @@ src/test/java/com/agenticrecon/
 ├── AuthApiTest                  sign-in, CSRF, roles, API keys, people, companies
 ├── TenantIsolationTest          one company never sees or changes another's data
 ├── RunFailureTest               failed runs are recorded and leave nothing behind
+├── KafkaIngestTest              fills from Kafka: recorded once, bad ones on the dead-letter topic
 ├── OpenApiSnapshotTest          keeps frontend/openapi.json in step with the API
 ├── ApiTestSupport               shared helpers: sign-in, API keys, requests
-└── TestcontainersConfiguration  the throwaway PostgreSQL the tests run against
+├── TestcontainersConfiguration  the throwaway PostgreSQL the tests run against
+└── KafkaTestcontainersConfiguration  the throwaway Kafka broker, for KafkaIngestTest only
 
 frontend/
 ├── openapi.json     API contract snapshot (types are generated from it)

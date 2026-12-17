@@ -52,6 +52,37 @@ spring:
             model: ${BEDROCK_MODEL:global.anthropic.claude-haiku-5-5}
             max-tokens: 2000
 
+  # Kafka: the broker the trade fill consumer reads from. Only used when
+  # app.kafka.enabled is true (below); otherwise nothing connects to it.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_GROUP_ID:agentic-recon-ledger}
+      # A new consumer group starts from the oldest message, not the newest:
+      # a fill sent before the app first connected must still reach the ledger.
+      auto-offset-reset: earliest
+    producer:
+      # The dead-letter topic is written only once the broker has the message.
+      acks: all
+
+# Trade fills from Kafka, a third way into the ledger next to the REST API and
+# the simulator. Off by default: the app and the tests run without a broker.
+app:
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    topics:
+      fills: ${KAFKA_FILLS_TOPIC:trades.fills}
+      # Messages that can never be recorded, or still failed after the retries.
+      dead-letter: ${KAFKA_DEAD_LETTER_TOPIC:trades.fills.DLT}
+      # Used only when the app creates the topics itself (local runs, tests).
+      partitions: 3
+      replicas: 1
+    # A failure that may pass (database briefly down) is tried this many more
+    # times, this far apart, before the message goes to the dead-letter topic.
+    retry:
+      attempts: 3
+      interval: 1s
+
 springdoc:
   # OpenAPI 3.0 so nullable fields are published as "nullable: true", which the
   # frontend's type generator turns into "| null".
