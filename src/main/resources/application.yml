@@ -35,21 +35,24 @@ spring:
   # symbol and the settled shares. Off by default: the app and the tests run
   # without AWS. To turn it on, set AI_CHAT_MODEL=bedrock-converse, and give
   # the AWS credentials the usual way (an AWS profile, or AWS_ACCESS_KEY_ID /
-  # AWS_SECRET_ACCESS_KEY), never in this file.
+  # AWS_SECRET_ACCESS_KEY), never in this file. Any Bedrock model that supports
+  # the Converse API works: the prompt asks for plain JSON, nothing model-specific.
   ai:
     model:
       chat: ${AI_CHAT_MODEL:none}
     bedrock:
       aws:
-        region: ${AWS_REGION:us-east-1}
+        # Its own variable, so an AWS_REGION set for other tools can't move it
+        # to a region that doesn't offer the model.
+        region: ${BEDROCK_REGION:us-east-1}
         # One call; give up rather than keep someone waiting on the upload page.
         timeout: 30s
       converse:
         chat:
           options:
-            # Claude Haiku 5.5: small, fast and cheap, plenty for reading a header.
-            # "global." routes to any region with capacity; "us." keeps it in the US.
-            model: ${BEDROCK_MODEL:global.anthropic.claude-haiku-5-5}
+            # Qwen3 Coder Next: plenty for reading a header, called directly in
+            # BEDROCK_REGION (no inference profile needed).
+            model: ${BEDROCK_MODEL:qwen.qwen3-coder-next}
             max-tokens: 2000
 
   # Kafka: the broker the trade fill consumer reads from. Only used when

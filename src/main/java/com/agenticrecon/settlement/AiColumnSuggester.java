@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Asks a language model (Claude on Amazon Bedrock, see application.yml) which
+ * Asks a language model (on Amazon Bedrock, see application.yml) which
  * columns of an unfamiliar settlement file hold what.
  *
  * One call, no tools, no arithmetic. The model sees only the header and the

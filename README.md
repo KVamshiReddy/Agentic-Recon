@@ -307,15 +307,16 @@ Off by default: the app and the tests need no AWS account. When it is off, every
 
 To turn it on:
 
-1. In the AWS console, open **Amazon Bedrock → Model access** and enable **Claude Haiku 5.5** (or the model you choose below) in your region.
+1. Check that your AWS account can use the model in its region (AWS turns models on at their first call; some need their terms accepted once, by an admin, in the Bedrock playground):
+   `aws bedrock get-foundation-model-availability --region us-east-1 --model-id qwen.qwen3-coder-next` should show every status as `AVAILABLE` or `AUTHORIZED`.
 2. Create an IAM user or role allowed only `bedrock:InvokeModel` (the Converse API uses it) on that model and its inference profile. Give the app its credentials the usual AWS way: `aws configure --profile ...` plus `AWS_PROFILE`, or `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. Never put them in `application.yml`.
 3. Set the environment variables and start the app:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `AI_CHAT_MODEL` | `none` | `bedrock-converse` turns the AI on |
-| `AWS_REGION` | `us-east-1` | region the calls go to |
-| `BEDROCK_MODEL` | `global.anthropic.claude-haiku-5-5` | Bedrock model or inference profile id. `global.` routes to any region with capacity; `us.anthropic.claude-haiku-5-5` keeps calls in the US. `global.anthropic.claude-sonnet-5-5` for a larger model |
+| `BEDROCK_REGION` | `us-east-1` | region the calls go to. Not every region offers every model |
+| `BEDROCK_MODEL` | `qwen.qwen3-coder-next` | Bedrock model or inference profile id. Any model with the Converse API works |
 
 The log says `AI column suggestions are on` at startup. Each suggestion is one call of at most 2,000 output tokens, with a 30-second timeout. A failed or unusable answer never blocks an upload: the person picks the columns instead. Setting a monthly budget alarm in AWS Billing is worth it.
 
