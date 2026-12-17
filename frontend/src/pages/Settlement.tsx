@@ -1,9 +1,43 @@
-import { useRef, useState, type DragEvent } from 'react'
-import { FileSpreadsheet, FileUp, Shuffle, X } from 'lucide-react'
-import { ApiError, type SettlementResult } from '../api/client'
-import { useGenerateSettlement, usePrecision, useSettlements, useUploadSettlement, type FaultCounts } from '../api/hooks'
+import { useEffect, useRef, useState, type ComponentProps, type DragEvent } from 'react'
+import {
+  CircleCheck,
+  CircleQuestionMark,
+  FileSpreadsheet,
+  FileUp,
+  History,
+  Shuffle,
+  Sparkles,
+  UserCheck,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import { ApiError, type ColumnMapping, type MappingSource, type SettlementPreview, type SettlementResult } from '../api/client'
+import {
+  useGenerateSettlement,
+  usePrecision,
+  usePreviewSettlement,
+  useSettlements,
+  useUploadSettlement,
+  type FaultCounts,
+} from '../api/hooks'
+import { Chip } from '../components/badges'
 import { SettledFigure } from '../components/figures'
-import { Button, Card, Checkbox, Empty, ErrorBox, PageHeader, Spinner, Stepper, Table, Td, Th, clsx } from '../components/ui'
+import {
+  Button,
+  Card,
+  Checkbox,
+  Empty,
+  ErrorBox,
+  Field,
+  PageHeader,
+  Select,
+  Spinner,
+  Stepper,
+  Table,
+  Td,
+  Th,
+  clsx,
+} from '../components/ui'
 import { HowToRead, Term } from '../components/help'
 import { longDate, nextBusinessDay } from '../lib/calendar'
 import { count } from '../lib/format'
@@ -167,15 +201,32 @@ function UploadCard({
   onResult: (r: SettlementResult) => void
 }) {
   const upload = useUploadSettlement()
+  const preview = usePreviewSettlement()
   const precision = usePrecision()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
+  /** Columns the person picked; null lets the backend find them. */
+  const [chosen, setChosen] = useState<ColumnMapping | null>(null)
+  /** Ticked once the person has checked an AI suggestion. */
+  const [checked, setChecked] = useState(false)
   const [replace, setReplace] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
 
+  const runPreview = (f: File, mapping: ColumnMapping | null) => {
+    upload.reset()
+    setChecked(false)
+    preview.mutate({ file: f, tradeDate, mapping })
+  }
+
+  // Which rows are valid depends on the trade date, so check the file again when it changes.
+  useEffect(() => {
+    if (file) runPreview(file, chosen)
+  }, [tradeDate])
+
   const choose = (f: File | undefined) => {
     upload.reset()
+    preview.reset()
     setLocalError(null)
     if (!f) return
     if (f.size > MAX_BYTES) {
@@ -183,7 +234,20 @@ function UploadCard({
       return
     }
     setFile(f)
+    setChosen(null)
+    runPreview(f, null)
   }
+
+  const chooseColumns = (mapping: ColumnMapping) => {
+    if (!file) return
+    setChosen(mapping)
+    runPreview(file, mapping)
+  }
+
+  const result = preview.data
+  const needsCheck = result?.mappingSource === 'AI'
+  const canLoad =
+    !!file && !!result && result.ready && !preview.isPending && (!loaded || replace) && (!needsCheck || checked)
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault()
@@ -196,7 +260,8 @@ function UploadCard({
       title={<span className="flex items-center gap-2"><FileUp className="size-4 text-ink-2" aria-hidden /> Upload the clearing house file</span>}
       subtitle={
         <>
-          CSV with the header <code className="font-mono">symbol,settled_shares</code>, one row per symbol, at most {placesText(precision.settlement)}.
+          CSV with a symbol column and a settled shares column (for example <code className="font-mono">symbol,settled_shares</code>),
+          in any order, one row per symbol, at most {placesText(precision.settlement)}. You check the columns before anything is loaded.
         </>
       }
     >
@@ -236,6 +301,34 @@ function UploadCard({
         />
       </div>
       {localError && <p className="mt-3 text-sm text-critical-text">{localError}</p>}
+      {preview.error && (
+        <div className="mt-3">
+          <ErrorBox error={preview.error} />
+        </div>
+      )}
+      {file && preview.isPending && !result && (
+        <div className="mt-3">
+          <Spinner label="Reading the file" />
+        </div>
+      )}
+      {file && result && (
+        <ColumnsPanel
+          result={result}
+          chosen={chosen}
+          busy={preview.isPending}
+          onChoose={chooseColumns}
+        />
+      )}
+      {file && result && needsCheck && result.ready && (
+        <div className="mt-3">
+          <Checkbox
+            checked={checked}
+            onChange={setChecked}
+            label="I’ve checked the columns and the sample rows"
+            hint="The AI only suggested these columns. Load the file once you agree with them."
+          />
+        </div>
+      )}
       {upload.error && (
         <div className="mt-3">
           <ErrorBox error={upload.error} />
@@ -254,23 +347,148 @@ function UploadCard({
         <Button
           variant="primary"
           busy={upload.isPending}
-          disabled={!file || (loaded && !replace)}
+          disabled={!canLoad}
           onClick={() =>
             file &&
+            result &&
             upload.mutate(
-              { file, tradeDate, replace },
+              {
+                file,
+                tradeDate,
+                replace,
+                mapping: result.mapping,
+                mappingSource: result.mappingSource,
+                fileHash: result.fileHash,
+              },
               {
                 onSuccess: (r) => {
                   setFile(null)
+                  setChosen(null)
+                  preview.reset()
                   onResult(r)
                 },
               },
             )
           }
         >
-          Upload
+          {result && result.validRows > 0 ? `Load ${count(result.validRows)} positions` : 'Load'}
         </Button>
       </div>
     </Card>
+  )
+}
+
+const SOURCE: Record<MappingSource, { tone: ComponentProps<typeof Chip>['tone']; icon: LucideIcon; label: string }> = {
+  SAVED: { tone: 'good', icon: History, label: 'Saved from an earlier file' },
+  KNOWN_NAMES: { tone: 'good', icon: CircleCheck, label: 'Recognised column names' },
+  AI: { tone: 'warning', icon: Sparkles, label: 'Suggested by AI: check it' },
+  MANUAL: { tone: 'info', icon: UserCheck, label: 'Your choice' },
+  NONE: { tone: 'serious', icon: CircleQuestionMark, label: 'Choose the columns' },
+}
+
+const NO_COLUMNS: ColumnMapping = { symbolColumn: '', quantityColumn: '', tradeDateColumn: null }
+
+/**
+ * The preview of an uploaded file: which column is which (changeable), where
+ * that came from, the first positions as they would be stored, and every problem.
+ */
+function ColumnsPanel({
+  result,
+  chosen,
+  busy,
+  onChoose,
+}: {
+  result: SettlementPreview
+  chosen: ColumnMapping | null
+  busy: boolean
+  onChoose: (m: ColumnMapping) => void
+}) {
+  const current = chosen ?? result.mapping ?? NO_COLUMNS
+  const columns = result.columns.filter((c) => c !== '')
+  const source = SOURCE[result.mappingSource]
+  const hiddenErrors = result.errorCount - result.errors.length
+
+  const options = (placeholder: string) => (
+    <>
+      <option value="">{placeholder}</option>
+      {columns.map((c) => (
+        <option key={c} value={c}>
+          {c}
+        </option>
+      ))}
+    </>
+  )
+
+  return (
+    <div className="mt-4 space-y-4 rounded-lg border border-line p-4" aria-busy={busy}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Chip tone={source.tone} icon={source.icon} label={source.label} />
+        {busy && <span className="text-xs text-ink-2">Checking…</span>}
+      </div>
+      {result.mappingNote && <p className="text-sm text-ink-2">{result.mappingNote}</p>}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Symbol">
+          <Select value={current.symbolColumn} onChange={(e) => onChoose({ ...current, symbolColumn: e.target.value })}>
+            {options('Choose…')}
+          </Select>
+        </Field>
+        <Field label="Settled shares">
+          <Select value={current.quantityColumn} onChange={(e) => onChoose({ ...current, quantityColumn: e.target.value })}>
+            {options('Choose…')}
+          </Select>
+        </Field>
+        <Field label="Trade date" hint="Optional: every row must be for this date">
+          <Select
+            value={current.tradeDateColumn ?? ''}
+            onChange={(e) => onChoose({ ...current, tradeDateColumn: e.target.value === '' ? null : e.target.value })}
+          >
+            {options('None')}
+          </Select>
+        </Field>
+      </div>
+
+      {result.mapping && (
+        <p className="text-sm">
+          <span className="font-medium">{count(result.validRows)}</span> of {count(result.totalRows)} rows are ready to load
+          {result.errorCount > 0 && <>, <span className="font-medium">{count(result.errorCount)}</span> have problems</>}.
+        </p>
+      )}
+
+      {result.sample.length > 0 && (
+        <div className="overflow-hidden rounded-lg border border-line">
+          <Table>
+            <thead>
+              <tr>
+                <Th>Line</Th>
+                <Th>Symbol</Th>
+                <Th align="right">Settled shares</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.sample.map((row) => (
+                <tr key={row.line}>
+                  <Td className="text-ink-2">{row.line}</Td>
+                  <Td className="font-medium">{row.symbol}</Td>
+                  <Td align="right"><SettledFigure value={row.settledShares} /></Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      )}
+
+      {result.errors.length > 0 && (
+        <div className="text-sm">
+          <div className="font-medium text-critical-text">Fix these before loading</div>
+          <ul className="mt-1 list-disc pl-5 text-ink-2">
+            {result.errors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+          {hiddenErrors > 0 && <p className="mt-1 text-ink-2">and {count(hiddenErrors)} more.</p>}
+        </div>
+      )}
+    </div>
   )
 }

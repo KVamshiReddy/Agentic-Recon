@@ -49,15 +49,46 @@ public class SettlementController {
                 new FaultPlan(missing, phantom, tolerance, critical), user.actor());
     }
 
-    /** Load a settlement file (CSV: {@code symbol,settled_shares}) for a trade date. */
+    /**
+     * Shows what a settlement file would load, without saving anything. Finds
+     * which column is which (a mapping saved for this header, recognised
+     * column names, or an AI suggestion), or uses the columns given. Check the
+     * result, then load the file with {@code /upload}.
+     */
+    @PostMapping(path = "/upload/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public SettlementPreviewResponse preview(
+            @AuthenticationPrincipal SignedInUser user,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate,
+            @RequestParam(required = false) String symbolColumn,
+            @RequestParam(required = false) String quantityColumn,
+            @RequestParam(required = false) String tradeDateColumn) {
+        return settlementService.preview(user.companyId(), calendar.resolveTradeDate(tradeDate), file,
+                ColumnMapping.fromParameters(symbolColumn, quantityColumn, tradeDateColumn));
+    }
+
+    /**
+     * Load a settlement file for a trade date. Without column parameters the
+     * file needs a header the app recognises ({@code symbol,settled_shares},
+     * {@code Ticker,Qty Settled}, ...) or one a mapping was saved for. With
+     * them, the columns are used as given and remembered for the next file
+     * with this header. {@code fileHash} from the preview makes sure the file
+     * loaded is the one that was checked.
+     */
     @PostMapping(path = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SettlementResult upload(
             @AuthenticationPrincipal SignedInUser user,
             @RequestPart("file") MultipartFile file,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate,
-            @RequestParam(defaultValue = "false") boolean replace) {
+            @RequestParam(defaultValue = "false") boolean replace,
+            @RequestParam(required = false) String symbolColumn,
+            @RequestParam(required = false) String quantityColumn,
+            @RequestParam(required = false) String tradeDateColumn,
+            @RequestParam(required = false) MappingSource mappingSource,
+            @RequestParam(required = false) String fileHash) {
         return settlementService.upload(user.companyId(), calendar.resolveTradeDate(tradeDate), replace, file,
-                user.actor());
+                ColumnMapping.fromParameters(symbolColumn, quantityColumn, tradeDateColumn), mappingSource,
+                fileHash, user.actor());
     }
 
     @GetMapping

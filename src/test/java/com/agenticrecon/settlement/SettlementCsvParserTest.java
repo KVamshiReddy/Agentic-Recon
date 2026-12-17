@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -92,6 +93,101 @@ class SettlementCsvParserTest {
 
         assertThat(rows.get(0).settledShares()).hasToString("1.234567");
         assertThat(rows.get(1).settledShares()).hasToString("2.000000");
+    }
+
+    @Test
+    void columnsMayBeInAnyOrderWithOtherColumnsAndKnownNames() {
+        List<SettlementCsvParser.Row> rows = parse("""
+                Account,Qty Settled,Trade Dt,Ticker
+                ACC-1,12.34,2026-12-10,AAPL
+                ACC-1,0.5,2026-12-10,MSFT
+                """);
+
+        assertThat(rows).extracting(SettlementCsvParser.Row::symbol).containsExactly("AAPL", "MSFT");
+        assertThat(rows.get(1).settledShares()).hasToString("0.50");
+    }
+
+    @Test
+    void quotedFieldsAreUnquoted() {
+        List<SettlementCsvParser.Row> rows = parse("""
+                "Security Name",symbol,settled_shares
+                "Apple, Inc.",AAPL,"1.50"
+                "The ""Big"" One",MSFT,2
+                """);
+
+        assertThat(rows).extracting(SettlementCsvParser.Row::symbol).containsExactly("AAPL", "MSFT");
+        assertThat(rows.get(0).settledShares()).hasToString("1.50");
+    }
+
+    @Test
+    void anUnclosedQuoteIsReportedWithItsLine() {
+        BadRequestException ex = catchThrowableOfType(BadRequestException.class,
+                () -> parse("symbol,settled_shares\nAAPL,1.00\n\"MSFT,2.00\n"));
+
+        assertThat(ex.errors()).containsExactly("line 3: unclosed quote");
+    }
+
+    @Test
+    void aPlainQuantityColumnIsNotTakenForTheSettledShares() {
+        assertThatThrownBy(() -> parse("Ticker,Quantity\nAAPL,1.00\n"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("No column is recognised as the settled shares")
+                .hasMessageContaining("'Ticker', 'Quantity'");
+    }
+
+    @Test
+    void twoColumnsThatBothLookLikeTheSymbolAreRejected() {
+        assertThatThrownBy(() -> parse("symbol,ticker,settled_shares\nAAPL,AAPL,1.00\n"))
+                .hasMessageContaining("Columns 'symbol', 'ticker' all look like the symbol");
+    }
+
+    @Test
+    void duplicateColumnNamesAreRejected() {
+        assertThatThrownBy(() -> parse("symbol,settled_shares,Symbol\nAAPL,1.00,AAPL\n"))
+                .hasMessageContaining("The column 'Symbol' appears twice in the header");
+    }
+
+    @Test
+    void everyRowMustBeForTheTradeDateBeingLoaded() {
+        CsvTable table = CsvReader.read("""
+                Ticker,Trade Dt,Qty Settled
+                AAPL,2026-12-10,1.00
+                MSFT,20261210,2.00
+                NVDA,12/10/2026,3.00
+                AMD,2026-12-11,4.00
+                TSLA,tomorrow,5.00
+                """.getBytes(StandardCharsets.UTF_8));
+        ColumnMapping mapping = KnownColumns.detect(table.header()).mapping();
+
+        SettlementCsvParser.Validation validation =
+                SettlementCsvParser.validate(table, mapping, 2, LocalDate.parse("2026-12-10"));
+
+        assertThat(validation.rows()).extracting(SettlementCsvParser.Row::symbol)
+                .containsExactly("AAPL", "MSFT", "NVDA");
+        assertThat(validation.lines()).containsExactly(2, 3, 4);
+        assertThat(validation.errors()).containsExactly(
+                "line 5: trade date 2026-12-11 is not 2026-12-10, the trade date being loaded",
+                "line 6: 'tomorrow' is not a date (use 2026-12-10, 20261210 or 12/10/2026)");
+    }
+
+    @Test
+    void aMappingNamesColumnsThatExistAndDiffer() {
+        CsvTable table = CsvReader.read("Sec,Units\nAAPL,1\n".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(new ColumnMapping("Sec", "Units", null).problems(table)).isEmpty();
+        assertThat(new ColumnMapping("sec", " UNITS ", "").problems(table)).isEmpty();
+        assertThat(new ColumnMapping("Sec", "Sec", null).problems(table))
+                .containsExactly("'Sec' cannot be both the symbol and the settled shares");
+        assertThat(new ColumnMapping(null, "Price", null).problems(table))
+                .containsExactly("Choose the column that holds the symbol", "The file has no column 'Price'");
+    }
+
+    @Test
+    void theHeaderSignatureIgnoresCaseAndPunctuationButNotOrder() {
+        String signature = KnownColumns.signature(List.of("Qty Settled", "Ticker"));
+
+        assertThat(KnownColumns.signature(List.of("qty_settled", "TICKER"))).isEqualTo(signature);
+        assertThat(KnownColumns.signature(List.of("Ticker", "Qty Settled"))).isNotEqualTo(signature);
     }
 
 }

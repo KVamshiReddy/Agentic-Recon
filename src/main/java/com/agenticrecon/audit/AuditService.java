@@ -24,6 +24,7 @@ public class AuditService {
     public static final String ENTITY_USER = "USER";
     public static final String ENTITY_API_KEY = "API_KEY";
     public static final String ENTITY_COMPANY = "COMPANY";
+    public static final String ENTITY_COLUMN_MAPPING = "COLUMN_MAPPING";
 
     private final AuditLogRepository auditLogRepository;
     private final TradingCalendar calendar;

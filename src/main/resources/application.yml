@@ -31,6 +31,27 @@ spring:
       pageable:
         max-page-size: 200
 
+  # AI: suggests which columns of an unfamiliar settlement file hold the
+  # symbol and the settled shares. Off by default: the app and the tests run
+  # without AWS. To turn it on, set AI_CHAT_MODEL=bedrock-converse, and give
+  # the AWS credentials the usual way (an AWS profile, or AWS_ACCESS_KEY_ID /
+  # AWS_SECRET_ACCESS_KEY), never in this file.
+  ai:
+    model:
+      chat: ${AI_CHAT_MODEL:none}
+    bedrock:
+      aws:
+        region: ${AWS_REGION:us-east-1}
+        # One call; give up rather than keep someone waiting on the upload page.
+        timeout: 30s
+      converse:
+        chat:
+          options:
+            # Claude Haiku 5.5: small, fast and cheap, plenty for reading a header.
+            # "global." routes to any region with capacity; "us." keeps it in the US.
+            model: ${BEDROCK_MODEL:global.anthropic.claude-haiku-5-5}
+            max-tokens: 2000
+
 springdoc:
   # OpenAPI 3.0 so nullable fields are published as "nullable: true", which the
   # frontend's type generator turns into "| null".

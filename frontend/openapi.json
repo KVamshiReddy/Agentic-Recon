@@ -193,6 +193,22 @@
         "required" : [ "currentPassword", "newPassword" ],
         "type" : "object"
       },
+      "ColumnMapping" : {
+        "properties" : {
+          "quantityColumn" : {
+            "type" : "string"
+          },
+          "symbolColumn" : {
+            "type" : "string"
+          },
+          "tradeDateColumn" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "required" : [ "quantityColumn", "symbolColumn", "tradeDateColumn" ],
+        "type" : "object"
+      },
       "CompanyRef" : {
         "properties" : {
           "code" : {
@@ -455,6 +471,22 @@
         "required" : [ "category", "difference", "internalPosition", "matched", "settlementPosition", "symbol" ],
         "type" : "object"
       },
+      "PreviewRow" : {
+        "properties" : {
+          "line" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "settledShares" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "line", "settledShares", "symbol" ],
+        "type" : "object"
+      },
       "ProfileRequest" : {
         "properties" : {
           "autoResolveEnabled" : {
@@ -696,6 +728,69 @@
           }
         },
         "required" : [ "loaded", "records", "source" ],
+        "type" : "object"
+      },
+      "SettlementPreviewResponse" : {
+        "properties" : {
+          "columns" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "errorCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "errors" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "fileHash" : {
+            "type" : "string"
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "mapping" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/ColumnMapping"
+            } ],
+            "nullable" : true
+          },
+          "mappingNote" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "mappingSource" : {
+            "enum" : [ "SAVED", "KNOWN_NAMES", "AI", "MANUAL", "NONE" ],
+            "type" : "string"
+          },
+          "ready" : {
+            "type" : "boolean"
+          },
+          "sample" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PreviewRow"
+            },
+            "type" : "array"
+          },
+          "totalRows" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "validRows" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "columns", "errorCount", "errors", "fileHash", "fileName", "mapping", "mappingNote", "mappingSource", "ready", "sample", "totalRows", "tradeDate", "validRows" ],
         "type" : "object"
       },
       "SettlementRecordResponse" : {
@@ -1994,6 +2089,42 @@
             "default" : false,
             "type" : "boolean"
           }
+        }, {
+          "in" : "query",
+          "name" : "symbolColumn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "quantityColumn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tradeDateColumn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "mappingSource",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "SAVED", "KNOWN_NAMES", "AI", "MANUAL", "NONE" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "fileHash",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "requestBody" : {
           "content" : {
@@ -2017,6 +2148,70 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SettlementResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "settlement-controller" ]
+      }
+    },
+    "/api/settlements/upload/preview" : {
+      "post" : {
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "symbolColumn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "quantityColumn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tradeDateColumn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SettlementPreviewResponse"
                 }
               }
             },

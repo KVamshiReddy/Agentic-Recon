@@ -11,6 +11,9 @@ export type AuditEntry = Schemas['AuditEntryResponse']
 export type Position = Schemas['PositionView']
 export type SettlementRow = Schemas['SettlementRecordResponse']
 export type SettlementResult = Schemas['SettlementResult']
+export type SettlementPreview = Schemas['SettlementPreviewResponse']
+export type ColumnMapping = Schemas['ColumnMapping']
+export type MappingSource = SettlementPreview['mappingSource']
 export type Trade = Schemas['TradeResponse']
 export type SimulationResult = Schemas['SimulationResult']
 export type AutoResolution = Schemas['AutoResolutionResult']
@@ -197,23 +200,60 @@ export async function updateProfile(form: ProfileForm): Promise<Profile> {
   return (await response.json()) as Profile
 }
 
-/** Settlement CSV upload: multipart, so it uses fetch directly. */
-export async function uploadSettlement(params: {
-  file: File
-  tradeDate: string
-  replace: boolean
-}): Promise<SettlementResult> {
+function addMapping(query: URLSearchParams, mapping: ColumnMapping | null | undefined) {
+  if (!mapping) return
+  if (mapping.symbolColumn) query.set('symbolColumn', mapping.symbolColumn)
+  if (mapping.quantityColumn) query.set('quantityColumn', mapping.quantityColumn)
+  if (mapping.tradeDateColumn) query.set('tradeDateColumn', mapping.tradeDateColumn)
+}
+
+/** Posts a settlement CSV as multipart (so fetch directly, not openapi-fetch). */
+async function postSettlementFile<T>(path: string, file: File, query: URLSearchParams): Promise<T> {
   const form = new FormData()
-  form.append('file', params.file)
-  const query = new URLSearchParams({
-    tradeDate: params.tradeDate,
-    replace: String(params.replace),
-  })
+  form.append('file', file)
   const response = await apiFetch(
-    new Request(`${location.origin}/api/settlements/upload?${query}`, { method: 'POST', body: form }),
+    new Request(`${location.origin}${path}?${query}`, { method: 'POST', body: form }),
   )
   if (!response.ok) {
     throw await problemFrom(response)
   }
-  return (await response.json()) as SettlementResult
+  return (await response.json()) as T
+}
+
+/**
+ * What a settlement file would load, without saving anything. With no
+ * mapping the backend finds the columns (saved, recognised, or suggested by
+ * the AI); with one it uses the columns given.
+ */
+export function previewSettlement(params: {
+  file: File
+  tradeDate: string
+  mapping?: ColumnMapping | null
+}): Promise<SettlementPreview> {
+  const query = new URLSearchParams({ tradeDate: params.tradeDate })
+  addMapping(query, params.mapping)
+  return postSettlementFile<SettlementPreview>('/api/settlements/upload/preview', params.file, query)
+}
+
+/**
+ * Loads a settlement file. After a preview, pass its mapping, mappingSource
+ * and fileHash: the backend then reads exactly the columns that were checked,
+ * and refuses the file if it is not the one that was previewed.
+ */
+export function uploadSettlement(params: {
+  file: File
+  tradeDate: string
+  replace: boolean
+  mapping?: ColumnMapping | null
+  mappingSource?: MappingSource
+  fileHash?: string
+}): Promise<SettlementResult> {
+  const query = new URLSearchParams({
+    tradeDate: params.tradeDate,
+    replace: String(params.replace),
+  })
+  addMapping(query, params.mapping)
+  if (params.mappingSource) query.set('mappingSource', params.mappingSource)
+  if (params.fileHash) query.set('fileHash', params.fileHash)
+  return postSettlementFile<SettlementResult>('/api/settlements/upload', params.file, query)
 }

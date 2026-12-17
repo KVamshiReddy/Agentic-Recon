@@ -41,11 +41,15 @@ public class SettlementService {
     static final BigDecimal PHANTOM_SHARES = new BigDecimal("10");
     static final List<String> PHANTOM_SYMBOLS = List.of("ADBE", "CRM", "IBM", "ORCL", "PYPL");
 
+    /** Positions shown in a preview. */
+    static final int PREVIEW_ROWS = 10;
+
     private final SettlementRecordRepository settlementRecordRepository;
     private final TradeRecordRepository tradeRecordRepository;
     private final TradingCalendar calendar;
     private final AuditService auditService;
     private final ProfileService profileService;
+    private final ColumnMappingService columnMappingService;
 
     /**
      * Simulates the clearing house: each symbol's ledger position, rounded to the
@@ -137,21 +141,106 @@ public class SettlementService {
                 records.size(), replaced, injected);
     }
 
-    @Transactional
-    public SettlementResult upload(Long companyId, LocalDate tradeDate, boolean replace, MultipartFile file,
-                                   String actor) {
-        LocalDate settlementDate = calendar.settlementDateFor(tradeDate);
+    /**
+     * Shows what a settlement file would load, without saving anything: the
+     * columns it would be read with (saved, recognised, or suggested by the
+     * AI), a sample of the positions and every invalid line.
+     *
+     * Not transactional: it saves nothing, and an AI call can take seconds.
+     *
+     * @param chosen columns picked by a person; null to find them
+     */
+    public SettlementPreviewResponse preview(Long companyId, LocalDate tradeDate, MultipartFile file,
+                                             ColumnMapping chosen) {
+        byte[] content = contentOf(file);
+        CsvTable table = CsvReader.read(content);
 
-        if (file == null || file.isEmpty()) {
-            throw new BadRequestException("Upload a non-empty CSV file in the 'file' part");
+        ColumnMappingService.Found found;
+        if (chosen != null) {
+            found = new ColumnMappingService.Found(chosen, MappingSource.MANUAL, null);
+        } else {
+            found = columnMappingService.suggest(companyId, table);
         }
 
-        List<SettlementCsvParser.Row> rows;
-        try {
-            rows = SettlementCsvParser.parse(file.getInputStream(),
-                    profileService.current(companyId).getSettlementScale());
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not read uploaded settlement file", e);
+        ColumnMapping mapping = found.mapping();
+        List<String> errors = new ArrayList<>();
+        List<SettlementPreviewResponse.PreviewRow> sample = new ArrayList<>();
+        int validRows = 0;
+        int errorCount = 0;
+
+        if (mapping != null && !mapping.problems(table).isEmpty()) {
+            errors.addAll(mapping.problems(table));
+            errorCount = errors.size();
+            mapping = null;
+        }
+        if (mapping != null) {
+            int settlementScale = profileService.current(companyId).getSettlementScale();
+            SettlementCsvParser.Validation validation =
+                    SettlementCsvParser.validate(table, mapping, settlementScale, tradeDate);
+            validRows = validation.rows().size();
+            errorCount = validation.errors().size();
+            for (int i = 0; i < validation.errors().size() && i < SettlementCsvParser.MAX_REPORTED_ERRORS; i++) {
+                errors.add(validation.errors().get(i));
+            }
+            for (int i = 0; i < validation.rows().size() && i < PREVIEW_ROWS; i++) {
+                SettlementCsvParser.Row row = validation.rows().get(i);
+                sample.add(new SettlementPreviewResponse.PreviewRow(validation.lines().get(i), row.symbol(),
+                        row.settledShares().toPlainString()));
+            }
+        }
+
+        boolean ready = mapping != null && errorCount == 0 && validRows > 0;
+        return new SettlementPreviewResponse(tradeDate, file.getOriginalFilename(), KnownColumns.sha256(content),
+                table.header(), mapping, found.source(), found.note(), table.rows().size(), validRows, sample,
+                errorCount, errors, ready);
+    }
+
+    /**
+     * Loads a settlement file.
+     *
+     * @param chosen       the columns a person confirmed on the preview; null to use a saved mapping
+     *                     or recognised column names (the AI is never asked here)
+     * @param suggestedBy  where the confirmed columns came from, for the record (AI, MANUAL, ...)
+     * @param expectedHash the preview's fileHash; if given, a different file is refused
+     */
+    @Transactional
+    public SettlementResult upload(Long companyId, LocalDate tradeDate, boolean replace, MultipartFile file,
+                                   ColumnMapping chosen, MappingSource suggestedBy, String expectedHash,
+                                   String actor) {
+        LocalDate settlementDate = calendar.settlementDateFor(tradeDate);
+        byte[] content = contentOf(file);
+
+        if (expectedHash != null && !expectedHash.isBlank()
+                && !expectedHash.strip().equalsIgnoreCase(KnownColumns.sha256(content))) {
+            throw new ConflictException("This is not the file that was previewed. Preview it again before loading it.");
+        }
+
+        CsvTable table = CsvReader.read(content);
+        ColumnMapping mapping = chosen;
+        if (mapping == null) {
+            ColumnMappingService.Found found = columnMappingService.withoutAi(companyId, table);
+            if (found.mapping() == null) {
+                throw new BadRequestException(found.note());
+            }
+            mapping = found.mapping();
+        } else {
+            List<String> problems = mapping.problems(table);
+            if (!problems.isEmpty()) {
+                throw new BadRequestException("The chosen columns don't fit the file", problems);
+            }
+        }
+
+        SettlementCsvParser.Validation validation = SettlementCsvParser.validate(table, mapping,
+                profileService.current(companyId).getSettlementScale(), tradeDate);
+        SettlementCsvParser.throwIfInvalid(validation);
+        List<SettlementCsvParser.Row> rows = validation.rows();
+
+        if (chosen != null) {
+            MappingSource source = suggestedBy;
+            if (source == null || source == MappingSource.NONE || source == MappingSource.KNOWN_NAMES) {
+                source = MappingSource.MANUAL;
+            }
+            columnMappingService.remember(companyId, table, mapping, source, actor);
         }
 
         int replaced = clearExisting(companyId, tradeDate, replace);
@@ -168,12 +257,24 @@ public class SettlementService {
             action = "REPLACED";
         }
         auditService.record(companyId, AuditService.ENTITY_SETTLEMENT, tradeDate.toString(), action, actor,
-                "loaded " + records.size() + " records from '" + file.getOriginalFilename() + "'");
+                "loaded " + records.size() + " records from '" + file.getOriginalFilename() + "', columns "
+                        + mapping.describe());
 
         log.info("Settlement uploaded: tradeDate={} records={} file={}",
                 tradeDate, records.size(), file.getOriginalFilename());
         return new SettlementResult(tradeDate, settlementDate, SettlementSource.FILE,
                 records.size(), replaced, List.of());
+    }
+
+    private static byte[] contentOf(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException("Upload a non-empty CSV file in the 'file' part");
+        }
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read uploaded settlement file", e);
+        }
     }
 
     public List<SettlementRecord> forTradeDate(Long companyId, LocalDate tradeDate) {

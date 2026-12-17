@@ -36,7 +36,7 @@ and give the app the password through an environment variable (PowerShell; reope
 
 ```bash
 ./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-./mvnw test                     # 67 backend + 37 frontend tests; needs Docker running
+./mvnw test                     # 93 backend + 37 frontend tests; needs Docker running
 ```
 
 **Tests** start their own throwaway PostgreSQL in Docker (Testcontainers), so Docker Desktop must be running. They never touch your database.
@@ -150,7 +150,7 @@ The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's
 | **Positions** | Every symbol's ledger position next to its settled position, each at the profile's precision, with the digits settlement drops highlighted and each difference classified |
 | **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked |
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
-| **Settlement** | Generate settlement with fault injection, or drag and drop a CSV; invalid lines are reported by line number |
+| **Settlement** | Generate settlement with fault injection, or drag and drop a CSV. The file is previewed first: which column is which (recognised, saved, or suggested by AI), the first rows and every invalid line, by line number. Change any column, then load |
 | **Trades** | Simulate fills and browse the ledger |
 | **Sign in** (`/login`) | Username and password. Every page needs a sign-in, and shows only your company's data |
 | **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history. Admins save; everyone can preview |
@@ -204,7 +204,10 @@ GET  /api/trades?tradeDate=&symbol=
 **Settlement**
 ```
 POST /api/settlements/generate?tradeDate=&replace=&missing=&phantom=&tolerance=&critical=
-POST /api/settlements/upload?tradeDate=&replace=            multipart "file": CSV symbol,settled_shares
+POST /api/settlements/upload/preview?tradeDate=&symbolColumn=&quantityColumn=&tradeDateColumn=
+                                                  multipart "file"; saves nothing, shows columns, sample, problems
+POST /api/settlements/upload?tradeDate=&replace=&symbolColumn=&quantityColumn=&tradeDateColumn=&mappingSource=&fileHash=
+                                                  multipart "file": CSV with a symbol and a settled shares column
 GET  /api/settlements?tradeDate=
 ```
 
@@ -254,7 +257,18 @@ AAPL,12.34
 MSFT,0.50
 ```
 
-The header is required. Quantities must be non-negative with no more decimal places than the profile's `settlementScale` (2 by default), and each symbol may appear only once. Every bad line is reported at once, with its line number.
+The header is required. Columns may be in any order, other columns are ignored, and quoted fields (`"Apple, Inc."`) are fine. Quantities must be non-negative with no more decimal places than the profile's `settlementScale` (2 by default), and each symbol may appear only once. Every bad line is reported at once, with its line number.
+
+**Which column is which** is decided before anything is read, in this order:
+
+1. **Saved:** someone confirmed the columns for a file with the same header before (table `settlement_column_mappings`, per company).
+2. **Recognised names:** `symbol` / `Ticker` / `Sym`, `settled_shares` / `Qty Settled` / `Settled Qty` …, and optionally `Trade Date` / `Trade Dt`. A plain `Quantity` or `Shares` is *not* taken as the settled quantity: it could be the quantity traded, and the wrong column would turn every symbol into a break.
+3. **AI suggestion** (only in the preview, only when switched on, see below): the model sees the header and the first 5 rows, never the whole file. Its answer is checked in Java (the columns exist, the values look like symbols and numbers) before it is offered.
+4. **None:** a person chooses the columns.
+
+On the **Settlement** page a file is always previewed first (`POST /api/settlements/upload/preview`): the columns, where they came from, the first rows as they would be stored, and every problem. Any column can be changed. An AI suggestion must be ticked as checked. Loading sends the confirmed columns and the preview's `fileHash` with the file; a different file is refused (`409`), and the columns are remembered for the next file with this header. If the file has a trade date column, every row must be for the trade date being loaded (`2026-12-10`, `20261210` or `12/10/2026`).
+
+Without a preview (`curl`, scripts), `POST /api/settlements/upload` reads saved or recognised columns only, never asks the AI, and takes the columns as `symbolColumn=&quantityColumn=&tradeDateColumn=` if given.
 
 ---
 
@@ -287,6 +301,24 @@ PUT /api/profile
 
 A change applies from then on. Data already recorded is never rounded, every change is audited (`GET /api/profile/history`), and each run stores a copy of the settings it used.
 
+### AI (Spring AI + Amazon Bedrock)
+
+Off by default: the app and the tests need no AWS account. When it is off, everything works except the AI suggestion in the settlement preview, where people choose unfamiliar columns by hand.
+
+To turn it on:
+
+1. In the AWS console, open **Amazon Bedrock → Model access** and enable **Claude Haiku 5.5** (or the model you choose below) in your region.
+2. Create an IAM user or role allowed only `bedrock:InvokeModel` (the Converse API uses it) on that model and its inference profile. Give the app its credentials the usual AWS way: `aws configure --profile ...` plus `AWS_PROFILE`, or `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. Never put them in `application.yml`.
+3. Set the environment variables and start the app:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AI_CHAT_MODEL` | `none` | `bedrock-converse` turns the AI on |
+| `AWS_REGION` | `us-east-1` | region the calls go to |
+| `BEDROCK_MODEL` | `global.anthropic.claude-haiku-5-5` | Bedrock model or inference profile id. `global.` routes to any region with capacity; `us.anthropic.claude-haiku-5-5` keeps calls in the US. `global.anthropic.claude-sonnet-5-5` for a larger model |
+
+The log says `AI column suggestions are on` at startup. Each suggestion is one call of at most 2,000 output tokens, with a 30-second timeout. A failed or unusable answer never blocks an upload: the person picks the columns instead. Setting a monthly budget alarm in AWS Billing is worth it.
+
 ---
 
 ## Roadmap
@@ -296,7 +328,7 @@ These are deliberately left to build by hand, as learning projects. The code has
 - **Kafka:** put a consumer in front of `LedgerService.record(TradeEvent)`. `TradeEvent` is already a standalone message type, and the duplicate check makes redelivery safe.
 - **Resilience:** retry and circuit breaking around ledger writes and runs. A failed write should go to a dead-letter queue, never be silently dropped.
 - **Monitoring:** run and break metrics (Micrometer/Actuator), dashboards, alerting on `FAILED` runs and ageing breaks.
-- **Agentic tool calling:** an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. Ready for it: API keys with an `AGENT` role (read, note, review, escalate, never close), notes on breaks, and the audit trail recording `apikey:<name>`. See [`docs/AGENTS.md`](docs/AGENTS.md).
+- **Agentic tool calling:** the Spring AI and Bedrock setup is in place (see [AI](#ai-spring-ai--amazon-bedrock)); next is an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. Ready for it: API keys with an `AGENT` role (read, note, review, escalate, never close), notes on breaks, and the audit trail recording `apikey:<name>`. See [`docs/AGENTS.md`](docs/AGENTS.md).
 - **Frontend:** an operations view over open breaks.
 - **PostgreSQL partitioning:** range-partition `trade_records` by `trade_date` once volumes grow.
 - **Sign-in hardening:** lock out or slow down repeated wrong passwords, sign-in through an external provider (OIDC), and shared sessions for more than one app instance. See [`frontend/AUTH.md`](frontend/AUTH.md).
@@ -316,7 +348,7 @@ src/main/java/com/agenticrecon/
 │                    BreakService, BreakController, BreakFilter, request/response types
 ├── common/          TradingCalendar (T+1), Decimals, error/ (exceptions, GlobalExceptionHandler)
 ├── config/          ReconciliationProperties (validated), TimeConfig (Clock),
-│                    OpenApiConfig, SpaConfig (serves the UI, deep links)
+│                    OpenApiConfig, SpaConfig (serves the UI, deep links), AiConfig (AI on/off)
 ├── ingest/          TradeController, TradeSimulator, request/response types
 ├── ledger/          TradeEvent, TradeRecord, LedgerService, TradeRecordRepository
 ├── overview/        OverviewController (/api/overview, /api/settings)
@@ -324,19 +356,22 @@ src/main/java/com/agenticrecon/
 │                    ProfileController (/api/profile), request/response types
 ├── reconciliation/  ReconciliationService, ReconciliationWorker, ReconciliationRunService,
 │                    RunController, PositionController, run types
-└── settlement/      SettlementService (generate + faults, upload), SettlementCsvParser,
-                     SettlementController, SettlementRecord
+└── settlement/      SettlementService (generate + faults, preview, upload), SettlementController,
+                     CsvReader, SettlementCsvParser, ColumnMapping, KnownColumns (names, no AI),
+                     ColumnMappingService (saved → names → AI), ColumnSuggester, AiColumnSuggester,
+                     SavedColumnMapping, SettlementRecord
 
 src/main/resources/
 ├── application.yml   PostgreSQL by default; the "h2" profile at the end of the file
 └── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
-                     V3__companies_users_tenancy.sql
+                     V3__companies_users_tenancy.sql, V4__settlement_column_mappings.sql
 
 src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest
 ├── common/          TradingCalendarTest
-├── settlement/      SettlementCsvParserTest
+├── settlement/      SettlementCsvParserTest, AiColumnSuggesterTest (a fake model, never Bedrock)
 ├── ReconciliationApiTest        end to end through the HTTP API
+├── SettlementImportApiTest      unfamiliar files: preview, AI suggestion (fake), confirm, remember
 ├── ProfileApiTest               precision profiles: validation, history, runs keep their settings
 ├── AuthApiTest                  sign-in, CSRF, roles, API keys, people, companies
 ├── TenantIsolationTest          one company never sees or changes another's data

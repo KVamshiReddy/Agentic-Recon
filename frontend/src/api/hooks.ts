@@ -5,6 +5,7 @@ import {
   ApiError,
   unwrap,
   unwrapEmpty,
+  previewSettlement,
   updateProfile,
   uploadSettlement,
   type AuditEntry,
@@ -244,6 +245,11 @@ export function useUpdateProfile() {
       toast.success(`Profile saved: ${p.ledgerScale}dp ledger, ${p.settlementScale}dp settlement`)
     },
   })
+}
+
+/** Previews a settlement file. Saves nothing, so nothing to refresh; errors are shown inline. */
+export function usePreviewSettlement() {
+  return useMutation({ mutationFn: previewSettlement })
 }
 
 export function useUploadSettlement() {

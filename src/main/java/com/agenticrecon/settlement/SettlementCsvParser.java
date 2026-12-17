@@ -4,13 +4,13 @@ import com.agenticrecon.common.Decimals;
 import com.agenticrecon.common.error.BadRequestException;
 import com.agenticrecon.ingest.TradeRequest;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -18,7 +18,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Parses a settlement file: one position per symbol for a single trade date.
+ * Reads settlement positions out of a CSV file: one position per symbol for a
+ * single trade date.
  *
  * <pre>
  * symbol,settled_shares
@@ -26,119 +27,193 @@ import java.util.regex.Pattern;
  * MSFT,0.50
  * </pre>
  *
- * The header is required. Quantities must be non-negative with no more decimal
- * places than the profile's settlementScale, the precision the counterparty
- * settles at. Each symbol may
- * appear only once. Every problem in the file is reported, with line numbers,
- * rather than stopping at the first, so a bad file can be fixed in one pass.
- * Quoted fields are not supported.
+ * The columns may be in any order, and the file may have other columns, which
+ * are ignored. A {@link ColumnMapping} says which column is which: recognised
+ * from the header by {@link KnownColumns}, remembered from an earlier file, or
+ * chosen by a person (possibly on an AI's suggestion). However the mapping was
+ * found, the values are always checked here, the same way.
+ *
+ * Quantities must be non-negative with no more decimal places than the
+ * profile's settlementScale, the precision the counterparty settles at. Each
+ * symbol may appear only once. If the file has a trade date column, every row
+ * must be for the trade date the file is loaded for. Every problem in the file
+ * is reported, with line numbers, rather than stopping at the first, so a bad
+ * file can be fixed in one pass.
  */
 public final class SettlementCsvParser {
 
     public record Row(String symbol, BigDecimal settledShares) {
     }
 
-    static final String HEADER = "symbol,settled_shares";
-    static final int MAX_ROWS = 10_000;
-    private static final int MAX_REPORTED_ERRORS = 50;
-    private static final Pattern SYMBOL = Pattern.compile(TradeRequest.SYMBOL_PATTERN);
+    /**
+     * What the file holds under a mapping.
+     *
+     * @param rows   the valid positions, in file order
+     * @param lines  the line number of each row in {@code rows}
+     * @param errors one message per invalid line, all of them
+     */
+    public record Validation(List<Row> rows, List<Integer> lines, List<String> errors) {
+    }
+
+    static final int MAX_REPORTED_ERRORS = 50;
+    static final Pattern SYMBOL = Pattern.compile(TradeRequest.SYMBOL_PATTERN);
+
+    /** Trade date formats accepted in a trade date column. */
+    private static final List<DateTimeFormatter> DATE_FORMATS = List.of(
+            DateTimeFormatter.ISO_LOCAL_DATE,           // 2026-12-10
+            DateTimeFormatter.BASIC_ISO_DATE,           // 20261210
+            DateTimeFormatter.ofPattern("M/d/uuuu"));   // 12/10/2026, US order
 
     private SettlementCsvParser() {
     }
 
+    /**
+     * Parses a file whose columns are recognised by name (see {@link KnownColumns}).
+     * A trade date column, if there is one, is not checked: there is no trade
+     * date to check it against.
+     */
     public static List<Row> parse(InputStream input, int settlementScale) {
-        List<Row> rows = new ArrayList<>();
-        List<String> errors = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        boolean headerSeen = false;
-        int lineNumber = 0;
-
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                lineNumber++;
-                if (lineNumber == 1 && line.startsWith("﻿")) {
-                    line = line.substring(1);
-                }
-                line = line.strip();
-                if (line.isEmpty()) {
-                    continue;
-                }
-
-                if (!headerSeen) {
-                    if (!line.replace(" ", "").equalsIgnoreCase(HEADER)) {
-                        throw new BadRequestException("Settlement file must start with the header '" + HEADER + "'");
-                    }
-                    headerSeen = true;
-                    continue;
-                }
-
-                if (rows.size() >= MAX_ROWS) {
-                    throw new BadRequestException("Settlement file has more than " + MAX_ROWS + " rows");
-                }
-
-                parseRow(line, lineNumber, settlementScale, rows, errors, seen);
-            }
+        CsvTable table;
+        try {
+            table = CsvReader.read(input.readAllBytes());
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read settlement file", e);
         }
-
-        if (!headerSeen) {
-            throw new BadRequestException("Settlement file is empty");
+        KnownColumns.Detection detection = KnownColumns.detect(table.header());
+        if (detection.mapping() == null) {
+            throw new BadRequestException(detection.problem());
         }
-        if (!errors.isEmpty()) {
-            List<String> reported = errors.size() > MAX_REPORTED_ERRORS
-                    ? errors.subList(0, MAX_REPORTED_ERRORS) : errors;
-            throw new BadRequestException(
-                    "Settlement file has " + errors.size() + " invalid line(s)", reported);
-        }
-        if (rows.isEmpty()) {
-            throw new BadRequestException("Settlement file has a header but no positions");
-        }
-        return rows;
+        Validation validation = validate(table, detection.mapping(), settlementScale, null);
+        throwIfInvalid(validation);
+        return validation.rows();
     }
 
-    private static void parseRow(String line, int lineNumber, int settlementScale, List<Row> rows,
-                                 List<String> errors, Set<String> seen) {
-        String[] fields = line.split(",", -1);
-        if (fields.length != 2) {
-            errors.add("line " + lineNumber + ": expected 2 columns, found " + fields.length);
-            return;
+    /**
+     * Reads every row under the mapping. Never throws for bad rows: they are
+     * reported in {@link Validation#errors()}, so a preview can show them.
+     *
+     * @param mapping   must have no {@link ColumnMapping#problems problems} for this table
+     * @param tradeDate the trade date the file is loaded for; null skips the trade date check
+     */
+    public static Validation validate(CsvTable table, ColumnMapping mapping, int settlementScale, LocalDate tradeDate) {
+        int symbolIndex = table.indexOf(mapping.symbolColumn());
+        int quantityIndex = table.indexOf(mapping.quantityColumn());
+        int tradeDateIndex = -1;
+        if (mapping.tradeDateColumn() != null && tradeDate != null) {
+            tradeDateIndex = table.indexOf(mapping.tradeDateColumn());
         }
 
-        String symbol = fields[0].strip();
-        String quantity = fields[1].strip();
+        List<Row> rows = new ArrayList<>();
+        List<Integer> lines = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        int columns = table.header().size();
 
+        for (CsvTable.CsvRow csvRow : table.rows()) {
+            String prefix = "line " + csvRow.lineNumber() + ": ";
+            if (csvRow.problem() != null) {
+                errors.add(prefix + csvRow.problem());
+                continue;
+            }
+            List<String> fields = csvRow.fields();
+            if (fields.size() != columns) {
+                errors.add(prefix + "expected " + columns + " columns, found " + fields.size());
+                continue;
+            }
+
+            String error = null;
+            if (tradeDateIndex >= 0) {
+                error = checkTradeDate(fields.get(tradeDateIndex), tradeDate);
+            }
+            Row row = null;
+            if (error == null) {
+                String symbol = fields.get(symbolIndex);
+                String quantity = fields.get(quantityIndex);
+                error = checkSymbol(symbol, seen);
+                if (error == null) {
+                    error = checkQuantity(quantity, settlementScale);
+                }
+                if (error == null) {
+                    row = new Row(symbol, Decimals.withMinScale(new BigDecimal(quantity), settlementScale));
+                }
+            }
+
+            if (error != null) {
+                errors.add(prefix + error);
+            } else {
+                rows.add(row);
+                lines.add(csvRow.lineNumber());
+            }
+        }
+        return new Validation(rows, lines, errors);
+    }
+
+    /** Throws a 400 listing the invalid lines (at most 50), or if there is nothing to load. */
+    public static void throwIfInvalid(Validation validation) {
+        List<String> errors = validation.errors();
+        if (!errors.isEmpty()) {
+            List<String> reported = errors;
+            if (errors.size() > MAX_REPORTED_ERRORS) {
+                reported = errors.subList(0, MAX_REPORTED_ERRORS);
+            }
+            throw new BadRequestException("Settlement file has " + errors.size() + " invalid line(s)", reported);
+        }
+        if (validation.rows().isEmpty()) {
+            throw new BadRequestException("Settlement file has a header but no positions");
+        }
+    }
+
+    /** The date in one of the accepted formats, or null if it is in none of them. */
+    public static LocalDate parseDate(String value) {
+        String text = value.strip();
+        for (DateTimeFormatter format : DATE_FORMATS) {
+            try {
+                return LocalDate.parse(text, format);
+            } catch (DateTimeParseException notThisFormat) {
+                // try the next one
+            }
+        }
+        return null;
+    }
+
+    private static String checkTradeDate(String value, LocalDate tradeDate) {
+        LocalDate date = parseDate(value);
+        if (date == null) {
+            return "'" + value + "' is not a date (use 2026-12-10, 20261210 or 12/10/2026)";
+        }
+        if (!date.equals(tradeDate)) {
+            return "trade date " + date + " is not " + tradeDate + ", the trade date being loaded";
+        }
+        return null;
+    }
+
+    private static String checkSymbol(String symbol, Set<String> seen) {
         if (!SYMBOL.matcher(symbol).matches()) {
-            errors.add("line " + lineNumber + ": invalid symbol '" + symbol + "'");
-            return;
+            return "invalid symbol '" + symbol + "'";
         }
         if (!seen.add(symbol)) {
-            errors.add("line " + lineNumber + ": duplicate symbol " + symbol);
-            return;
+            return "duplicate symbol " + symbol;
         }
+        return null;
+    }
 
+    private static String checkQuantity(String quantity, int settlementScale) {
         BigDecimal shares;
         try {
             shares = new BigDecimal(quantity);
         } catch (NumberFormatException e) {
-            errors.add("line " + lineNumber + ": '" + quantity + "' is not a number");
-            return;
+            return "'" + quantity + "' is not a number";
         }
         if (shares.signum() < 0) {
-            errors.add("line " + lineNumber + ": settled shares cannot be negative");
-            return;
+            return "settled shares cannot be negative";
         }
         if (Decimals.decimalPlaces(shares) > settlementScale) {
-            errors.add("line " + lineNumber + ": " + quantity + " has more than " + settlementScale + " decimal places");
-            return;
+            return quantity + " has more than " + settlementScale + " decimal places";
         }
         if (shares.precision() - shares.scale() > 20) {
-            errors.add("line " + lineNumber + ": " + quantity + " is too large");
-            return;
+            return quantity + " is too large";
         }
-
-        rows.add(new Row(symbol, Decimals.withMinScale(shares, settlementScale)));
+        return null;
     }
 
 }
