@@ -2,10 +2,10 @@
 
 A reconciliation engine for fractional-share trading. It compares an 8-decimal internal ledger against a 2-decimal T+1 settlement file, sorts every discrepancy by severity, resolves the provably harmless ones, and leaves an audit trail for the rest. It is the base layer for an agentic resolution stack.
 
-**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring for Apache Kafka · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
+**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring AI (Amazon Bedrock) · Spring for Apache Kafka · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
 **Frontend:** React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS · types generated from the OpenAPI spec
 
-Needs **Java 21** and **PostgreSQL** to run, and **Docker** to run the tests. No Node install is needed: the build fetches its own. With the `h2` profile it runs on Java alone, with an embedded database.
+Needs **Java 21** and **PostgreSQL** to run, and **Docker** for the tests and Kafka. No Node or Maven install is needed. Optional: AI column suggestions through **Amazon Bedrock** (Qwen3 Coder Next by default) and trade fills from **Kafka**, both off by default. Step-by-step start: [Getting started](#getting-started).
 
 ---
 
@@ -17,43 +17,156 @@ Across many fills those deltas have to be detected, classified, auto-resolved wh
 
 ---
 
-## Running it
+## Getting started
 
-The app uses **PostgreSQL**. Once, create its database and user (pgAdmin, or `psql -U postgres`):
+The commands are for **Windows PowerShell**, run from the project folder. On macOS or Linux, use `./mvnw` instead of `.\mvnw.cmd` and `export NAME=value` instead of `$env:NAME = "value"`.
+
+### 1. Install the prerequisites
+
+| Tool | Needed for | Check |
+|---|---|---|
+| **Java 21** (JDK) | building and running the app | `java -version` shows 21 |
+| **Git** | getting the code | `git --version` |
+| **Docker Desktop**, running | the tests, Kafka, and the easy PostgreSQL option in step 3 | `docker info` answers without an error |
+| **PostgreSQL 16** | the database, unless you run it in Docker (step 3) | pgAdmin, or `psql --version` |
+| AWS CLI, *optional* | only for the AI column suggestions | `aws --version` |
+
+Node and Maven are **not** needed: the Maven wrapper (`mvnw`) downloads Maven, and the build downloads its own Node to build the UI.
+
+### 2. Get the code
+
+```powershell
+git clone https://github.com/KVamshiReddy/Agentic-Recon.git
+cd Agentic-Recon
+```
+
+### 3. Create the database (once)
+
+Choose one.
+
+**A. PostgreSQL in Docker (easiest).** Creates the database and user, and keeps the data in a Docker volume between restarts:
+
+```powershell
+docker run -d --name agentic-recon-db `
+  -e POSTGRES_USER=agentic_recon -e POSTGRES_PASSWORD=choose-a-password -e POSTGRES_DB=agentic_recon `
+  -p 127.0.0.1:5432:5432 -v agentic-recon-db:/var/lib/postgresql/data postgres:16-alpine
+```
+
+If a PostgreSQL of your own already uses port 5432, use `-p 127.0.0.1:5433:5432` instead and, in step 4, also set `$env:DB_URL = "jdbc:postgresql://localhost:5433/agentic_recon"`. After a reboot, start it again with `docker start agentic-recon-db`.
+
+**B. A PostgreSQL you installed.** In pgAdmin's query tool, or `psql -U postgres`:
 
 ```sql
 CREATE USER agentic_recon WITH PASSWORD 'choose-a-password';
 CREATE DATABASE agentic_recon OWNER agentic_recon;
 ```
 
-and give the app the password through an environment variable (PowerShell; reopen the terminal afterwards):
+**C. No database server at all.** Skip this step and use embedded H2 (see [Running without PostgreSQL](#running-without-postgresql)).
+
+Flyway creates the tables at the app's first start, whichever you choose.
+
+### 4. Set the passwords
+
+In the terminal you will start the app from:
+
+```powershell
+$env:DB_PASSWORD    = "choose-a-password"          # the database password from step 3
+$env:ADMIN_PASSWORD = "pick-a-long-admin-password" # at least 12 characters; used only at the very first start
+```
+
+These last until the terminal is closed. To keep them, set them for your Windows user instead, then open a new terminal:
 
 ```powershell
 [Environment]::SetEnvironmentVariable("DB_PASSWORD", "choose-a-password", "User")
 ```
 
-`DB_URL` (default `jdbc:postgresql://localhost:5432/agentic_recon`) and `DB_USERNAME` (default `agentic_recon`) can be overridden the same way. Flyway creates the tables on first start.
+Without `ADMIN_PASSWORD`, the first start generates a random admin password and prints it once in the log, in a box starting `No users existed, so a platform admin was created`.
 
-```bash
-./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-./mvnw test                     # 100 backend + 37 frontend tests; needs Docker running
+**Running from an IDE** (IntelliJ, VS Code): the IDE doesn't see variables set in a terminal. Put the same variables in the run configuration's *Environment variables*.
+
+### 5. Start the app
+
+```powershell
+.\mvnw.cmd spring-boot:run
 ```
 
-**Tests** start their own throwaway PostgreSQL in Docker (Testcontainers), so Docker Desktop must be running. They never touch your database.
+The first start takes a few minutes: it downloads Maven, the Java libraries and Node, and builds the UI. Later starts take about 20 seconds. It is ready when the log shows:
 
-**No PostgreSQL?** Run on embedded H2 instead, stored in `./data/`: `mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"`. The H2 console is then at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/agentic_recon`, user `sa`, empty password).
+```text
+Started AgenticReconApplication in ... seconds
+```
 
-**Signing in:** at the very first start the app creates the platform admin, `admin`. Set `ADMIN_PASSWORD` before that first start to choose the password; otherwise a random one is written to the log once. Sign in, change it under **Account & access**, then add people, API keys for agents, or more companies. Details: [`frontend/AUTH.md`](frontend/AUTH.md).
+### 6. Sign in
 
-Then open **http://localhost:8080**. The first build downloads Node into `target/` (cached in `~/.m2` afterwards) to build the UI; you don't need Node installed. For a backend-only build, add `-Dskip.npm -Dskip.installnodenpm`.
+Open **http://localhost:8080** and sign in as `admin` with your `ADMIN_PASSWORD`. You are the platform admin of the `DEFAULT` company. Change the password under **Account & access**, then add people, API keys for agents, or more companies there. Details: [`frontend/AUTH.md`](frontend/AUTH.md).
+
+To see it work, open the **Guided tour**: it records trades, loads a settlement file with problems in it, reconciles, and opens a break, one step at a time.
 
 | | |
 |---|---|
-| Dashboard | http://localhost:8080 |
+| App | http://localhost:8080 |
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | Database | pgAdmin → database `agentic_recon` |
 
-To start from empty, drop and recreate the `agentic_recon` database (or, on H2, delete `./data/`). The server listens on `127.0.0.1` only: passwords and API keys must only travel over HTTPS, so put an HTTPS proxy in front before opening it to a network.
+### 7. Optional: AI and Kafka
+
+Both are off by default, and everything else works without them.
+
+- **AI column suggestions** (needs an AWS account): `$env:AI_CHAT_MODEL = "bedrock-converse"` before starting. See [AI](#ai-spring-ai--amazon-bedrock).
+- **Kafka ingestion:** `docker compose up -d`, then `$env:KAFKA_ENABLED = "true"` before starting. See [Kafka ingestion](#kafka-ingestion).
+
+To use both, in one terminal:
+
+```powershell
+docker compose up -d
+$env:DB_PASSWORD    = "choose-a-password"
+$env:AI_CHAT_MODEL  = "bedrock-converse"
+$env:KAFKA_ENABLED  = "true"
+.\mvnw.cmd spring-boot:run
+```
+
+The log then shows `AI column suggestions are on` and `partitions assigned: [trades.fills-0, ...]`.
+
+### 8. Stop
+
+`Ctrl+C` in the app's terminal. `docker compose down` stops Kafka (and drops its messages). `docker stop agentic-recon-db` stops the Docker database; its data stays in the volume.
+
+### Run the tests
+
+Docker Desktop must be running. The tests start their own throwaway PostgreSQL and Kafka in Docker and never touch your database or broker.
+
+```powershell
+.\mvnw.cmd test                                      # 100 backend + 37 frontend tests
+.\mvnw.cmd test "-Dskip.npm" "-Dskip.installnodenpm" # backend only, faster
+```
+
+### Running without PostgreSQL
+
+Embedded H2, stored in `./data/`, needs nothing but Java:
+
+```powershell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"
+```
+
+The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/agentic_recon`, user `sa`, empty password).
+
+### Starting from empty
+
+Drop and recreate the `agentic_recon` database. For the Docker database: `docker rm -f agentic-recon-db`, `docker volume rm agentic-recon-db`, then step 3A again. On H2, delete `./data/`. The admin is created again at the next start, from `ADMIN_PASSWORD`.
+
+### Troubleshooting
+
+| What you see | Why, and what to do |
+|---|---|
+| `Port 8080 was already in use` | Another copy of the app is running, often one started from an IDE. Stop it first. |
+| The settlement preview says *AI suggestions are switched off* | The running copy was started without `AI_CHAT_MODEL=bedrock-converse`. Check the startup log for `AI column suggestions are on`; in an IDE, set it in the run configuration. |
+| *The AI could not be reached* | AWS credentials missing, or the model isn't available to your account in that region: run the `aws bedrock get-foundation-model-availability` check in [AI](#ai-spring-ai--amazon-bedrock). |
+| `password authentication failed for user "agentic_recon"` | `DB_PASSWORD` doesn't match the password from step 3, or isn't set in this terminal. |
+| `Connection to localhost:5432 refused` | PostgreSQL isn't running: `docker start agentic-recon-db`, or start your own server. |
+| Tests fail with `Could not find a valid Docker environment` | Docker Desktop isn't running. |
+| Sign-in fails for `admin` | The admin is created only at the very first start, from the `ADMIN_PASSWORD` set then. Later changes to `ADMIN_PASSWORD` do nothing. Use the password from that first start, or start from empty. |
+
+The server listens on `127.0.0.1` only: passwords and API keys must only travel over HTTPS, so put an HTTPS proxy in front before opening it to a network.
 
 ### Walk the flow
 
@@ -87,7 +200,7 @@ curl -H "$AUTH" "localhost:8080/api/breaks/{breakId}/audit"
 ## How it works
 
 ```
-POST /api/trades  ·  POST /api/trades/simulate
+POST /api/trades  ·  POST /api/trades/simulate  ·  Kafka topic trades.fills
         │
         ▼
 LedgerService ──► skips duplicates on (fillId, tradeDate), backed by a unique constraint
@@ -159,7 +272,7 @@ The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's
 
 Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date in the top bar applies to every screen. The top bar also shows who is signed in; that username is what the audit trail records. There are light and dark themes.
 
-**Developing the UI:** run the backend (`./mvnw spring-boot:run`), then in `frontend/` run `npm install` and `npm run dev` and open http://localhost:5173. Vite forwards `/api` to port 8080.
+**Developing the UI:** run the backend (`.\mvnw.cmd spring-boot:run`), then in `frontend/` run `npm install` and `npm run dev` and open http://localhost:5173. Vite forwards `/api` to port 8080.
 
 **API contract:** `frontend/openapi.json` is a snapshot of the backend's OpenAPI spec, and the TypeScript types are generated from it on every build. `OpenApiSnapshotTest` checks the snapshot against the live API. If you change an endpoint or a response, that test rewrites the file and fails once; build again and the TypeScript compiler points at every screen the change affects.
 
@@ -332,7 +445,7 @@ $env:KAFKA_ENABLED = "true"
 .\mvnw.cmd spring-boot:run
 ```
 
-The app creates both topics at startup if they are missing. Send a fill (the company code is the one in the admin screens):
+The app creates both topics at startup if they are missing. Send a fill, then press `Ctrl+C` to leave the producer. `DEFAULT` is the company the first admin belongs to; use the code of another company to record fills for it:
 
 ```powershell
 docker exec -it agentic-recon-kafka /opt/kafka/bin/kafka-console-producer.sh `
@@ -340,8 +453,10 @@ docker exec -it agentic-recon-kafka /opt/kafka/bin/kafka-console-producer.sh `
   --property parse.key=true --property key.separator="|"
 ```
 ```text
-ACME:fill_1|{"companyCode":"ACME","fillId":"fill_1","userId":"user_1","symbol":"AAPL","shares":"0.26392188","price":"189.45","notional":"50.00","tradeDate":"2026-12-17"}
+DEFAULT:fill_1|{"companyCode":"DEFAULT","fillId":"fill_1","userId":"user_1","symbol":"AAPL","shares":"0.26392188","price":"189.45","notional":"50.00","tradeDate":"2026-12-17"}
 ```
+
+The fill then shows on the **Trades** page for its trade date (change `2026-12-17` to a business day you are looking at).
 
 **Message format:** JSON with `companyCode, fillId, userId, symbol, shares, price, notional, tradeDate`. A message has no sign-in, so it names its company by code. Send the numbers as **strings**, because some producers turn JSON numbers into doubles and lose decimal places. Plain numbers are accepted too. Use `companyCode:fillId` as the key.
 
@@ -371,9 +486,9 @@ The partition count, replicas and retry timing are under `app.kafka` in `applica
 
 These are deliberately left to build by hand, as learning projects. The code has seams ready for each.
 
-- **Resilience:** retry and circuit breaking around ledger writes and runs. A failed write should go to a dead-letter queue, never be silently dropped.
+- **Resilience:** retry and circuit breaking around REST ledger writes and runs (the Kafka path already retries and has a dead-letter topic).
 - **Monitoring:** run and break metrics (Micrometer/Actuator), dashboards, alerting on `FAILED` runs and ageing breaks.
-- **Agentic tool calling:** the Spring AI and Bedrock setup is in place (see [AI](#ai-spring-ai--amazon-bedrock)); next is an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. Ready for it: API keys with an `AGENT` role (read, note, review, escalate, never close), notes on breaks, and the audit trail recording `apikey:<name>`. See [`docs/AGENTS.md`](docs/AGENTS.md).
+- **Agentic tool calling (next up):** the Spring AI and Bedrock setup is in place and tested with Qwen3 Coder Next (see [AI](#ai-spring-ai--amazon-bedrock)); next is an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. Ready for it: API keys with an `AGENT` role (read, note, review, escalate, never close), notes on breaks, and the audit trail recording `apikey:<name>`. See [`docs/AGENTS.md`](docs/AGENTS.md).
 - **Frontend:** an operations view over open breaks.
 - **PostgreSQL partitioning:** range-partition `trade_records` by `trade_date` once volumes grow.
 - **Sign-in hardening:** lock out or slow down repeated wrong passwords, sign-in through an external provider (OIDC), and shared sessions for more than one app instance. See [`frontend/AUTH.md`](frontend/AUTH.md).
@@ -409,7 +524,8 @@ src/main/java/com/agenticrecon/
                      SavedColumnMapping, SettlementRecord
 
 src/main/resources/
-├── application.yml   PostgreSQL by default; the "h2" profile at the end of the file
+├── application.yml   PostgreSQL by default, AI and Kafka settings (off by default);
+│                     the "h2" profile at the end of the file
 └── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
                      V3__companies_users_tenancy.sql, V4__settlement_column_mappings.sql
 
@@ -441,4 +557,6 @@ frontend/
 
 docs/
 └── AGENTS.md        building an agent against the API: keys, roles, a triage loop
+
+compose.yaml         one Kafka broker for local runs (docker compose up -d)
 ```
