@@ -85,6 +85,13 @@ app:
     retry:
       attempts: 3
       interval: 1s
+  # AI break triage (on when AI_CHAT_MODEL is set, like the column suggestions).
+  # Started by a person; the AI reads, writes a note and may escalate, never closes.
+  triage:
+    # Breaks triaged by one "triage this date" request. Each is one AI conversation.
+    max-breaks-per-request: ${TRIAGE_MAX_BREAKS:10}
+    # Rounds of tool calls the AI may make for one break before it is stopped.
+    max-tool-rounds: 6
 
 springdoc:
   # OpenAPI 3.0 so nullable fields are published as "nullable: true", which the

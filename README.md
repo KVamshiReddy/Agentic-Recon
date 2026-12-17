@@ -5,7 +5,7 @@ A reconciliation engine for fractional-share trading. It compares an 8-decimal i
 **Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring AI (Amazon Bedrock) · Spring for Apache Kafka · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
 **Frontend:** React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS · types generated from the OpenAPI spec
 
-Needs **Java 21** and **PostgreSQL** to run, and **Docker** for the tests and Kafka. No Node or Maven install is needed. Optional: AI column suggestions through **Amazon Bedrock** (Qwen3 Coder Next by default) and trade fills from **Kafka**, both off by default. Step-by-step start: [Getting started](#getting-started).
+Needs **Java 21** and **PostgreSQL** to run, and **Docker** for the tests and Kafka. No Node or Maven install is needed. Optional: AI through **Amazon Bedrock** (Qwen3 Coder Next by default) that suggests settlement file columns and triages breaks, and trade fills from **Kafka**, both off by default. Step-by-step start: [Getting started](#getting-started).
 
 ---
 
@@ -112,7 +112,7 @@ To see it work, open the **Guided tour**: it records trades, loads a settlement 
 
 Both are off by default, and everything else works without them.
 
-- **AI column suggestions** (needs an AWS account): `$env:AI_CHAT_MODEL = "bedrock-converse"` before starting. See [AI](#ai-spring-ai--amazon-bedrock).
+- **AI** (needs an AWS account): `$env:AI_CHAT_MODEL = "bedrock-converse"` before starting. Turns on the settlement column suggestions and the break triage. See [AI](#ai-spring-ai--amazon-bedrock).
 - **Kafka ingestion:** `docker compose up -d`, then `$env:KAFKA_ENABLED = "true"` before starting. See [Kafka ingestion](#kafka-ingestion).
 
 To use both, in one terminal:
@@ -125,7 +125,7 @@ $env:KAFKA_ENABLED  = "true"
 .\mvnw.cmd spring-boot:run
 ```
 
-The log then shows `AI column suggestions are on` and `partitions assigned: [trades.fills-0, ...]`.
+The log then shows `AI column suggestions are on`, `AI break triage is on` and `partitions assigned: [trades.fills-0, ...]`.
 
 ### 8. Stop
 
@@ -136,7 +136,7 @@ The log then shows `AI column suggestions are on` and `partitions assigned: [tra
 Docker Desktop must be running. The tests start their own throwaway PostgreSQL and Kafka in Docker and never touch your database or broker.
 
 ```powershell
-.\mvnw.cmd test                                      # 100 backend + 37 frontend tests
+.\mvnw.cmd test                                      # 118 backend + 37 frontend tests
 .\mvnw.cmd test "-Dskip.npm" "-Dskip.installnodenpm" # backend only, faster
 ```
 
@@ -159,7 +159,7 @@ Drop and recreate the `agentic_recon` database. For the Docker database: `docker
 | What you see | Why, and what to do |
 |---|---|
 | `Port 8080 was already in use` | Another copy of the app is running, often one started from an IDE. Stop it first. |
-| The settlement preview says *AI suggestions are switched off* | The running copy was started without `AI_CHAT_MODEL=bedrock-converse`. Check the startup log for `AI column suggestions are on`; in an IDE, set it in the run configuration. |
+| The settlement preview says *AI suggestions are switched off*, or there is no *Ask AI to triage* button | The running copy was started without `AI_CHAT_MODEL=bedrock-converse`. Check the startup log for `AI column suggestions are on`; in an IDE, set it in the run configuration. |
 | *The AI could not be reached* | AWS credentials missing, or the model isn't available to your account in that region: run the `aws bedrock get-foundation-model-availability` check in [AI](#ai-spring-ai--amazon-bedrock). |
 | `password authentication failed for user "agentic_recon"` | `DB_PASSWORD` doesn't match the password from step 3, or isn't set in this terminal. |
 | `Connection to localhost:5432 refused` | PostgreSQL isn't running: `docker start agentic-recon-db`, or start your own server. |
@@ -261,7 +261,7 @@ The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's
 | **Guided tour** | The demo, one step at a time: record trades, load a settlement file with chosen problems, reconcile, then open a break. Each step explains its result with the real numbers |
 | **Dashboard** | One sentence saying where the selected date stands and what to do next, the three daily steps, and the latest run's results |
 | **Positions** | Every symbol's ledger position next to its settled position, each at the profile's precision, with the digits settlement drops highlighted and each difference classified |
-| **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked |
+| **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked. With AI on: **Ask AI to triage** on a break, and **Triage this date with AI** for the whole date |
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV. The file is previewed first: which column is which (recognised, saved, or suggested by AI), the first rows and every invalid line, by line number. Change any column, then load |
 | **Trades** | Simulate fills and browse the ledger |
@@ -351,6 +351,9 @@ POST /api/breaks/{breakId}/notes                  body: {"note": "..."}   adds t
 POST /api/breaks/{breakId}/review                 body: {"note": "..."}
 POST /api/breaks/{breakId}/escalate
 POST /api/breaks/{breakId}/close                  people and OPERATOR keys only, never AGENT keys
+POST /api/breaks/{breakId}/triage                 AI triage of one open break: note, maybe escalate. People only
+POST /api/breaks/triage?tradeDate=                AI triage of the date's open tolerance, critical and missing
+                                                  breaks not triaged yet, up to 10 per call. People only
 ```
 
 **Sign-in and administration** (see [`frontend/AUTH.md`](frontend/AUTH.md))
@@ -416,7 +419,12 @@ A change applies from then on. Data already recorded is never rounded, every cha
 
 ### AI (Spring AI + Amazon Bedrock)
 
-Off by default: the app and the tests need no AWS account. When it is off, everything works except the AI suggestion in the settlement preview, where people choose unfamiliar columns by hand.
+Off by default: the app and the tests need no AWS account. When it is on, the AI does two things:
+
+- **Settlement column suggestions:** in the preview of an unfamiliar file (see [Settlement file format](#settlement-file-format)).
+- **Break triage:** looks into an open break and writes a note with the likely cause, the figures behind it and a next step (see [Break triage](#break-triage) below).
+
+When it is off, people choose unfamiliar columns by hand and look into breaks themselves; everything else works the same.
 
 To turn it on:
 
@@ -431,7 +439,33 @@ To turn it on:
 | `BEDROCK_REGION` | `us-east-1` | region the calls go to. Not every region offers every model |
 | `BEDROCK_MODEL` | `qwen.qwen3-coder-next` | Bedrock model or inference profile id. Any model with the Converse API works |
 
-The log says `AI column suggestions are on` at startup. Each suggestion is one call of at most 2,000 output tokens, with a 30-second timeout. A failed or unusable answer never blocks an upload: the person picks the columns instead. Setting a monthly budget alarm in AWS Billing is worth it.
+| `TRIAGE_MAX_BREAKS` | `10` | breaks triaged by one *Triage this date* click |
+
+The log says `AI column suggestions are on` and `AI break triage is on` at startup. Each column suggestion is one call of at most 2,000 output tokens, with a 30-second timeout. A failed or unusable answer never blocks an upload: the person picks the columns instead. Setting a monthly budget alarm in AWS Billing is worth it.
+
+### Break triage
+
+A person opens a break and clicks **Ask AI to triage**, or clicks **Triage this date with AI** on the Breaks page. The AI (an agent with tools) checks the break and answers with a likely cause, the figures it used, a next step, a confidence (low, medium, high), and whether someone more senior should decide.
+
+**What it may look at:** read-only tools, each fixed to the one break being triaged. It can't ask for another break, symbol, date or company.
+
+| Tool | What it returns |
+|---|---|
+| `ledgerFills` | the symbol's fills that day, with totals worked out in Java: ledger total, that total rounded once, the total if each fill is rounded separately, and fills that look like duplicates |
+| `settlement` | what was settled for the symbol, whether settlement was loaded for the date, how many symbols it covers, file or simulated |
+| `earlierBreaksForSymbol` | up to 10 earlier breaks for the symbol, to tell a one-off from a pattern |
+| `history` | the break's audit trail |
+
+**What it may change:** it always adds a note, and it escalates the break when it recommends that. It never closes a break and never moves one out of *Escalated*: a person makes the final call. Its note and escalation carry the actor `agent:triage` in the audit trail, and the note names the person who asked for it.
+
+**Sensitive data, and why it runs only when a person asks:**
+
+- Every triage sends data to Amazon Bedrock and costs money, so it is started by a person (`OPERATOR` or `ADMIN`), never by an API key, and never automatically after a run. *Triage this date* handles at most 10 breaks per click, skips breaks it has already triaged, and stops at the first AI failure.
+- Only what the triage needs is sent: the symbol, quantities, prices, fill ids, dates and the break's history. **Not sent:** the client user ids on the fills, the company's name, or people's usernames (the history says "a person" instead).
+- Amazon Bedrock doesn't use prompts to train models and doesn't share them with the model's provider. The calls stay in your AWS account's region (`BEDROCK_REGION`).
+- Tool results are given to the model as data, and the model is told to ignore any instructions inside them.
+
+**Limits:** at most 6 rounds of tool calls per break (`app.triage.max-tool-rounds`); then it stops and records nothing. A failed call or an unreadable answer records nothing either: the person sees why and can try again. The model does no arithmetic: the tools hand it the totals.
 
 ### Kafka ingestion
 
@@ -488,7 +522,8 @@ These are deliberately left to build by hand, as learning projects. The code has
 
 - **Resilience:** retry and circuit breaking around REST ledger writes and runs (the Kafka path already retries and has a dead-letter topic).
 - **Monitoring:** run and break metrics (Micrometer/Actuator), dashboards, alerting on `FAILED` runs and ageing breaks.
-- **Agentic tool calling (next up):** the Spring AI and Bedrock setup is in place and tested with Qwen3 Coder Next (see [AI](#ai-spring-ai--amazon-bedrock)); next is an agent that triages `TOLERANCE_EXCEEDED`, `CRITICAL` and missing breaks using tools over this API, proposes a resolution with its reasoning, and acts through the same state machine. Ready for it: API keys with an `AGENT` role (read, note, review, escalate, never close), notes on breaks, and the audit trail recording `apikey:<name>`. See [`docs/AGENTS.md`](docs/AGENTS.md).
+- **Notifications:** post escalations, including the AI triage's, to Slack or e-mail.
+- **Automatic triage:** an optional setting to triage new serious breaks after each run, once the cost and the data sent are acceptable for a company.
 - **Frontend:** an operations view over open breaks.
 - **PostgreSQL partitioning:** range-partition `trade_records` by `trade_date` once volumes grow.
 - **Sign-in hardening:** lock out or slow down repeated wrong passwords, sign-in through an external provider (OIDC), and shared sessions for more than one app instance. See [`frontend/AUTH.md`](frontend/AUTH.md).
@@ -508,7 +543,7 @@ src/main/java/com/agenticrecon/
 │                    BreakService, BreakController, BreakFilter, request/response types
 ├── common/          TradingCalendar (T+1), Decimals, error/ (exceptions, GlobalExceptionHandler)
 ├── config/          ReconciliationProperties (validated), TimeConfig (Clock),
-│                    OpenApiConfig, SpaConfig (serves the UI, deep links), AiConfig (AI on/off)
+│                    OpenApiConfig, SpaConfig (serves the UI, deep links), AiConfig (AI on/off: suggestions, triage)
 ├── ingest/          TradeController, TradeSimulator, request/response types
 │   └── kafka/       TradeFillListener (fills from Kafka), TradeFillMessage, KafkaIngestConfig
 │                    (topics, retries, dead-letter topic)
@@ -516,6 +551,9 @@ src/main/java/com/agenticrecon/
 ├── overview/        OverviewController (/api/overview, /api/settings)
 ├── profile/         ReconciliationProfile (precision, rounding, thresholds), ProfileService,
 │                    ProfileController (/api/profile), request/response types
+├── triage/          BreakTriageService (what is recorded), AiBreakTriager (the agent and its
+│                    bounded tool loop), TriageTools (read-only tools), FillFigures,
+│                    TriageController (/api/breaks/.../triage)
 ├── reconciliation/  ReconciliationService, ReconciliationWorker, ReconciliationRunService,
 │                    RunController, PositionController, run types
 └── settlement/      SettlementService (generate + faults, preview, upload), SettlementController,
@@ -533,6 +571,7 @@ src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest
 ├── common/          TradingCalendarTest
 ├── settlement/      SettlementCsvParserTest, AiColumnSuggesterTest (a fake model, never Bedrock)
+├── triage/          AiBreakTriagerTest (fake model: answers, tool-round limit), FillFiguresTest
 ├── ReconciliationApiTest        end to end through the HTTP API
 ├── SettlementImportApiTest      unfamiliar files: preview, AI suggestion (fake), confirm, remember
 ├── ProfileApiTest               precision profiles: validation, history, runs keep their settings
@@ -540,6 +579,7 @@ src/test/java/com/agenticrecon/
 ├── TenantIsolationTest          one company never sees or changes another's data
 ├── RunFailureTest               failed runs are recorded and leave nothing behind
 ├── KafkaIngestTest              fills from Kafka: recorded once, bad ones on the dead-letter topic
+├── BreakTriageApiTest           AI triage (fake): note, escalation, people only, batches
 ├── OpenApiSnapshotTest          keeps frontend/openapi.json in step with the API
 ├── ApiTestSupport               shared helpers: sign-in, API keys, requests
 ├── TestcontainersConfiguration  the throwaway PostgreSQL the tests run against

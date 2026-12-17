@@ -16,6 +16,7 @@ import com.agenticrecon.reconciliation.RunResponse;
 import com.agenticrecon.settlement.SettlementRecord;
 import com.agenticrecon.settlement.SettlementRecordRepository;
 import com.agenticrecon.settlement.SettlementSource;
+import com.agenticrecon.triage.BreakTriager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -46,6 +47,7 @@ public class OverviewController {
     private final TradingCalendar calendar;
     private final ReconciliationProperties properties;
     private final ProfileService profileService;
+    private final BreakTriager breakTriager;
 
     @GetMapping("/overview")
     @Transactional(readOnly = true)
@@ -111,7 +113,8 @@ public class OverviewController {
                 profile.isAutoResolveEnabled(),
                 profile.getLedgerScale(),
                 profile.getSettlementScale(),
-                profile.getSettlementRounding());
+                profile.getSettlementRounding(),
+                breakTriager.enabled());
     }
 
 }

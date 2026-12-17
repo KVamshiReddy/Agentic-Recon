@@ -7,10 +7,16 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 public interface SettlementRecordRepository extends JpaRepository<SettlementRecord, Long> {
 
     List<SettlementRecord> findByCompanyIdAndTradeDateOrderBySymbol(Long companyId, LocalDate tradeDate);
+
+    Optional<SettlementRecord> findByCompanyIdAndTradeDateAndSymbol(Long companyId, LocalDate tradeDate,
+                                                                    String symbol);
+
+    long countByCompanyIdAndTradeDate(Long companyId, LocalDate tradeDate);
 
     boolean existsByCompanyIdAndTradeDate(Long companyId, LocalDate tradeDate);
 

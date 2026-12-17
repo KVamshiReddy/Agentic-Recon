@@ -311,6 +311,31 @@ export function useBreakAction() {
   )
 }
 
+/** AI triage of one open break: a note, and an escalation if the AI recommends one. */
+export function useTriageBreak() {
+  return useWrite(
+    (v: { breakId: string }) =>
+      unwrap(api.POST('/api/breaks/{breakId}/triage', { params: { path: { breakId: v.breakId } } })),
+    { success: (r) => `${r.symbol}: AI triage recorded${r.escalated ? ', escalated' : ''}` },
+  )
+}
+
+/** AI triage of a trade date's open breaks that need it, a few per click. */
+export function useTriageDate() {
+  return useWrite(
+    (v: { tradeDate: string }) =>
+      unwrap(api.POST('/api/breaks/triage', { params: { query: { tradeDate: v.tradeDate } } })),
+    {
+      success: (r) => {
+        const parts = [`AI triaged ${r.triaged.length} ${r.triaged.length === 1 ? 'break' : 'breaks'}`]
+        if (r.failed.length) parts.push(`${r.failed.length} failed`)
+        if (r.leftForLater) parts.push(`${r.leftForLater} left: click again to continue`)
+        return parts.join(' · ')
+      },
+    },
+  )
+}
+
 // ---------------------------------------------------------------- accounts
 
 /** The signed-in person changes their own password. */

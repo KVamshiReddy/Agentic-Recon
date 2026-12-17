@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import * as Dialog from '@radix-ui/react-dialog'
-import { CircleArrowUp, CircleCheckBig, Copy, Eye, X } from 'lucide-react'
+import { CircleArrowUp, CircleCheckBig, Copy, Eye, Sparkles, X } from 'lucide-react'
 import { toast } from 'sonner'
-import type { AuditEntry, Break, BreakStatus } from '../api/client'
-import { useAudit, useBreak, useBreakAction, usePrecision, type BreakAction } from '../api/hooks'
+import type { AuditEntry, Break, BreakStatus, Triage } from '../api/client'
+import { useAudit, useBreak, useBreakAction, usePrecision, useSettings, useTriageBreak, type BreakAction } from '../api/hooks'
 import { STATUS_LABEL, canMoveTo, categoryHelp, isOpen } from '../lib/breaks'
 import { placesShort } from '../lib/precision'
 import { longDate } from '../lib/calendar'
@@ -100,6 +100,8 @@ function BreakBody({ brk }: { brk: Break }) {
         <Meta label="Resolved">{dateTime(brk.resolvedAt)}</Meta>
       </dl>
 
+      {isOpen(brk.status) && <AiTriage brk={brk} />}
+
       {isOpen(brk.status) ? (
         <ActionForm brk={brk} />
       ) : (
@@ -128,6 +130,67 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
     <div>
       <dt className="text-xs text-ink-2">{label}</dt>
       <dd className="mt-0.5">{children}</dd>
+    </div>
+  )
+}
+
+/**
+ * Asks the AI to look into the break. It reads the break's fills, settlement,
+ * history and earlier breaks for the symbol, writes a note, and may escalate.
+ * It never closes a break. Shown only when the AI is switched on.
+ */
+function AiTriage({ brk }: { brk: Break }) {
+  const settings = useSettings()
+  const triage = useTriageBreak()
+  const [result, setResult] = useState<Triage | null>(null)
+
+  useEffect(() => setResult(null), [brk.breakId])
+
+  if (!settings.data?.aiEnabled) return null
+  return (
+    <div className="space-y-3 rounded-lg border border-line p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium">AI triage</div>
+          <p className="mt-0.5 text-xs text-ink-2">
+            The AI checks this break’s fills, settlement and history, then writes a note with the likely cause and a next
+            step. It may escalate the break, but never closes it. Sends this symbol’s figures and fills to the AI on
+            Amazon Bedrock; no client ids or names.
+          </p>
+        </div>
+        <Button
+          icon={<Sparkles className="size-4" aria-hidden />}
+          busy={triage.isPending}
+          onClick={() => triage.mutate({ breakId: brk.breakId }, { onSuccess: (r) => setResult(r) })}
+        >
+          {triage.isPending ? 'Looking into it…' : 'Ask AI to triage'}
+        </Button>
+      </div>
+      {result && (
+        <dl className="space-y-2 rounded-md bg-wash px-3 py-2.5 text-sm">
+          <TriageLine label="Likely cause">{result.likelyCause}</TriageLine>
+          <TriageLine label="Evidence">{result.evidence}</TriageLine>
+          <TriageLine label="Next step">{result.nextStep}</TriageLine>
+          <TriageLine label="Confidence">
+            {result.confidence.charAt(0) + result.confidence.slice(1).toLowerCase()}
+            {result.escalated
+              ? ' · escalated by the AI'
+              : result.escalationRecommended
+                ? ' · recommends escalation (already escalated)'
+                : ''}
+          </TriageLine>
+          <p className="text-xs text-ink-2">An AI suggestion: check it before acting on it. Also in the audit trail below.</p>
+        </dl>
+      )}
+    </div>
+  )
+}
+
+function TriageLine({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-ink-2">{label}</dt>
+      <dd className="break-words">{children}</dd>
     </div>
   )
 }
@@ -281,5 +344,5 @@ function AuditDetail({ detail }: { detail: string }) {
       </dl>
     )
   }
-  return <p className="mt-0.5 text-sm break-words text-ink-2">{detail}</p>
+  return <p className="mt-0.5 text-sm break-words whitespace-pre-line text-ink-2">{detail}</p>
 }

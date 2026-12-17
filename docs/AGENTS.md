@@ -1,5 +1,10 @@
 # Building an agent against Agentic Recon
 
+> **Built in:** the app has its own AI triage agent (see the README, *Break
+> triage*). People start it from a break or the Breaks page; it writes a note
+> and may escalate, as the actor `agent:triage`. This page is for agents you
+> build yourself, outside the app.
+
 An agent is a program that works breaks through the same HTTP API the web app
 uses. This page is what it needs to know. The full, always-current list of
 endpoints and fields is the OpenAPI description at `/v3/api-docs` (browsable at
@@ -90,3 +95,4 @@ a person who will check your work: the figures you used and your conclusion.
 | `system` | the engine itself (detection, auto-resolution, superseding) |
 | `alice` | a person, by username |
 | `apikey:triage-agent` | a program, by key name |
+| `agent:triage` | the app's built-in AI triage, started by a person (the note names who) |

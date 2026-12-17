@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router'
-import { CircleCheck, X } from 'lucide-react'
+import { CircleCheck, Sparkles, X } from 'lucide-react'
 import type { BreakCategory, BreakStatus } from '../api/client'
-import { useBreaks } from '../api/hooks'
+import { useBreaks, useSettings, useTriageDate } from '../api/hooks'
 import { BreakPanel } from '../components/BreakPanel'
 import { BreaksTable, type BreakSort } from '../components/BreaksTable'
 import { Button, Card, Empty, ErrorBox, Field, Input, PageHeader, Select, Spinner } from '../components/ui'
@@ -41,6 +41,9 @@ export function BreaksPage() {
     setParams(next, { replace: true })
   }
 
+  const settings = useSettings()
+  const triageDate = useTriageDate()
+
   const breaks = useBreaks({
     open: statusParam === 'open',
     statuses: statusParam !== 'open' && statusParam !== 'all' ? [statusParam as BreakStatus] : undefined,
@@ -59,6 +62,20 @@ export function BreaksPage() {
     <>
       <PageHeader
         title="Breaks"
+        actions={
+          settings.data?.aiEnabled &&
+          !allDates &&
+          tradeDate && (
+            <Button
+              icon={<Sparkles className="size-4" aria-hidden />}
+              busy={triageDate.isPending}
+              onClick={() => triageDate.mutate({ tradeDate })}
+              title="The AI looks into this date's open tolerance, critical and missing breaks it hasn't seen yet, a few at a time, and writes a note on each"
+            >
+              {triageDate.isPending ? 'AI is triaging…' : 'Triage this date with AI'}
+            </Button>
+          )
+        }
         subtitle={
           allDates
             ? 'Breaks across every trade date.'

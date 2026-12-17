@@ -31,4 +31,12 @@ public interface BreakRepository extends JpaRepository<Break, Long>, JpaSpecific
 
     long countByCompanyIdAndStatusIn(Long companyId, Collection<BreakStatus> statuses);
 
+    /** A trade date's breaks in the given statuses, oldest first. */
+    List<Break> findByCompanyIdAndTradeDateAndStatusInOrderByIdAsc(Long companyId, LocalDate tradeDate,
+                                                                   Collection<BreakStatus> statuses);
+
+    /** The symbol's latest breaks before a trade date, newest first: is this a pattern? */
+    List<Break> findTop10ByCompanyIdAndSymbolAndTradeDateBeforeOrderByTradeDateDescIdDesc(
+            Long companyId, String symbol, LocalDate tradeDate);
+
 }

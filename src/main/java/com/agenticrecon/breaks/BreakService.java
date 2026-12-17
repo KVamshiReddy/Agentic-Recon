@@ -137,6 +137,28 @@ public class BreakService {
         return b;
     }
 
+    /**
+     * Records what the AI triage found: a note, and an escalation if it
+     * recommends one, together or not at all. The break is read again here,
+     * after the (slow) AI call, so a break someone closed in the meantime is
+     * refused rather than changed.
+     *
+     * @param escalationNote null to leave the status as it is
+     */
+    @Transactional
+    public Break recordTriage(Long companyId, String breakId, String actor, String note, String escalationNote) {
+        Break b = get(companyId, breakId);
+        if (!b.getStatus().isOpen()) {
+            throw new ConflictException("Break " + breakId + " was " + b.getStatus()
+                    + " by the time the triage finished, so nothing was recorded");
+        }
+        auditService.record(companyId, AuditService.ENTITY_BREAK, breakId, "NOTE", actor, note);
+        if (escalationNote != null && b.getStatus() != BreakStatus.ESCALATED) {
+            transition(b, BreakStatus.ESCALATED, actor, escalationNote);
+        }
+        return b;
+    }
+
     private void transition(Break b, BreakStatus target, String actor, String note) {
         BreakStatus previous = b.getStatus();
         b.moveTo(target, note, calendar.now());

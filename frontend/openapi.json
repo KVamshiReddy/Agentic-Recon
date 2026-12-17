@@ -320,6 +320,21 @@
         "required" : [ "apiKey", "key" ],
         "type" : "object"
       },
+      "Failure" : {
+        "properties" : {
+          "breakId" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "breakId", "reason", "symbol" ],
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "password" : {
@@ -673,6 +688,9 @@
       },
       "SettingsResponse" : {
         "properties" : {
+          "aiEnabled" : {
+            "type" : "boolean"
+          },
           "autoResolveEnabled" : {
             "type" : "boolean"
           },
@@ -709,7 +727,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementRounding", "settlementScale", "zone" ],
+        "required" : [ "aiEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementRounding", "settlementScale", "zone" ],
         "type" : "object"
       },
       "Settlement" : {
@@ -966,6 +984,75 @@
           }
         },
         "required" : [ "fills", "symbols" ],
+        "type" : "object"
+      },
+      "TriageDateResponse" : {
+        "properties" : {
+          "failed" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Failure"
+            },
+            "type" : "array"
+          },
+          "leftForLater" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skippedAlreadyTriaged" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skippedRounding" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "triaged" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TriageResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "failed", "leftForLater", "skippedAlreadyTriaged", "skippedRounding", "tradeDate", "triaged" ],
+        "type" : "object"
+      },
+      "TriageResponse" : {
+        "properties" : {
+          "breakId" : {
+            "type" : "string"
+          },
+          "confidence" : {
+            "enum" : [ "LOW", "MEDIUM", "HIGH" ],
+            "type" : "string"
+          },
+          "escalated" : {
+            "type" : "boolean"
+          },
+          "escalationRecommended" : {
+            "type" : "boolean"
+          },
+          "evidence" : {
+            "type" : "string"
+          },
+          "likelyCause" : {
+            "type" : "string"
+          },
+          "nextStep" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "DETECTED", "UNDER_REVIEW", "ESCALATED", "AUTO_RESOLVED", "CLOSED", "SUPERSEDED" ],
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "breakId", "confidence", "escalated", "escalationRecommended", "evidence", "likelyCause", "nextStep", "status", "symbol" ],
         "type" : "object"
       },
       "UpdateCompanyRequest" : {
@@ -1486,6 +1573,33 @@
         "tags" : [ "break-controller" ]
       }
     },
+    "/api/breaks/triage" : {
+      "post" : {
+        "operationId" : "triageDate",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TriageDateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "triage-controller" ]
+      }
+    },
     "/api/breaks/{breakId}" : {
       "get" : {
         "operationId" : "get_2",
@@ -1683,6 +1797,32 @@
           }
         },
         "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}/triage" : {
+      "post" : {
+        "operationId" : "triage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TriageResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "triage-controller" ]
       }
     },
     "/api/overview" : {

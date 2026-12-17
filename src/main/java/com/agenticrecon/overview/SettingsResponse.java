@@ -14,6 +14,7 @@ import java.util.List;
  * @param ledgerScale        decimal places our ledger keeps
  * @param settlementScale    decimal places the counterparty settles at
  * @param settlementRounding how the counterparty rounds down to settlementScale
+ * @param aiEnabled          the AI features (column suggestions, break triage) are switched on
  */
 public record SettingsResponse(
         LocalDate currentTradeDate,
@@ -24,6 +25,7 @@ public record SettingsResponse(
         boolean autoResolveEnabled,
         int ledgerScale,
         int settlementScale,
-        RoundingMode settlementRounding
+        RoundingMode settlementRounding,
+        boolean aiEnabled
 ) {
 }
