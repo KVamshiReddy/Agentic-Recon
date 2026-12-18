@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
 import { ChevronLeft, ChevronRight, CircleAlert, Inbox, LoaderCircle, Minus, Plus } from 'lucide-react'
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { ApiError, type PageMeta } from '../api/client'
 import { count } from '../lib/format'
 
@@ -10,10 +10,10 @@ export { clsx }
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="rise mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-ink-2">{subtitle}</p>}
+        <h1 className="display text-[2.4rem] leading-[1.05] font-[450] text-ink">{title}</h1>
+        {subtitle && <p className="mt-2 max-w-3xl text-[15px] text-ink-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -36,11 +36,11 @@ export function Card({
   bodyClassName?: string
 }) {
   return (
-    <section className={clsx('rounded-xl border border-line bg-surface', className)}>
+    <section className={clsx('rounded-lg border border-line bg-surface shadow-paper', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-3.5">
           <div>
-            {title && <h2 className="text-sm font-semibold">{title}</h2>}
+            {title && <h2 className="display text-[17px] font-semibold">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-xs text-ink-2">{subtitle}</p>}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
@@ -51,14 +51,61 @@ export function Card({
   )
 }
 
-/** Stat tile: label, value, optional note. Proportional figures, not tabular. */
+/** Stat tile: label, value, optional note. A whole-number value counts up when it appears or changes. */
 export function Stat({ label, value, note, hero }: { label: ReactNode; value: ReactNode; note?: ReactNode; hero?: boolean }) {
   return (
-    <div className="rounded-xl border border-line bg-surface px-5 py-4">
+    <div className="relative overflow-hidden rounded-lg border border-line bg-surface px-5 py-4 shadow-paper">
       <div className="flex items-center gap-1.5 text-xs text-ink-2">{label}</div>
-      <div className={clsx('mt-1 font-semibold tracking-tight', hero ? 'text-5xl' : 'text-2xl')}>{value}</div>
-      {note && <div className="mt-1 text-xs text-ink-2">{note}</div>}
+      <div className={clsx('display mt-1 leading-none font-[500] [font-variant-numeric:lining-nums_tabular-nums]', hero ? 'text-6xl' : 'text-4xl')}>
+        {typeof value === 'string' && WHOLE_NUMBER.test(value) ? <CountUp text={value} /> : value}
+      </div>
+      {note && <div className="mt-2 text-xs text-ink-2">{note}</div>}
     </div>
+  )
+}
+
+const WHOLE_NUMBER = /^\d{1,3}(,\d{3})*$/
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/**
+ * A whole number such as "1,234" that counts up from its previous value.
+ * Screen readers get the final value straight away.
+ */
+export function CountUp({ text, duration = 700 }: { text: string; duration?: number }) {
+  const target = Number(text.replace(/,/g, ''))
+  const [shown, setShown] = useState(prefersReducedMotion() ? target : 0)
+  const from = useRef(prefersReducedMotion() ? target : 0)
+
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      setShown(target)
+      return
+    }
+    const start = performance.now()
+    const begin = from.current
+    let frame = 0
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration)
+      const eased = 1 - Math.pow(1 - t, 3)
+      setShown(Math.round(begin + (target - begin) * eased))
+      if (t < 1) {
+        frame = requestAnimationFrame(tick)
+      } else {
+        from.current = target
+      }
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [target, duration])
+
+  return (
+    <>
+      <span aria-hidden>{shown.toLocaleString('en-US')}</span>
+      <span className="sr-only">{text}</span>
+    </>
   )
 }
 
@@ -86,11 +133,11 @@ export function Button({
       type="button"
       disabled={disabled || busy}
       className={clsx(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors',
-        'disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150',
+        'active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100',
         size === 'sm' ? 'h-8 px-2.5 text-xs' : 'h-9 px-3.5 text-sm',
-        variant === 'primary' && 'bg-accent text-white hover:brightness-110',
-        variant === 'secondary' && 'border border-line bg-surface hover:bg-wash',
+        variant === 'primary' && 'bg-accent text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)] hover:brightness-110 hover:shadow-[inset_0_-2px_0_rgba(0,0,0,0.18),0_6px_16px_-8px_var(--accent)]',
+        variant === 'secondary' && 'border border-line bg-surface shadow-[0_1px_0_var(--line)] hover:border-axis hover:bg-wash',
         variant === 'ghost' && 'text-ink-2 hover:bg-wash hover:text-ink',
         variant === 'danger' && 'bg-critical text-white hover:brightness-110',
         className,
@@ -104,7 +151,7 @@ export function Button({
 }
 
 const fieldClass =
-  'h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm placeholder:text-ink-2 disabled:opacity-50'
+  'h-9 w-full rounded-md border border-line bg-surface px-3 text-sm placeholder:text-ink-2 transition-[border-color,box-shadow] duration-150 hover:border-axis focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-wash)] focus:outline-none disabled:opacity-50'
 
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={clsx(fieldClass, className)} {...rest} />
@@ -217,7 +264,7 @@ export function Segmented<T extends string>({
   label: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-line bg-plane p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-line bg-plane p-0.5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -226,8 +273,8 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium',
-            value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
+            'inline-flex h-7 items-center gap-1 rounded-[5px] px-2.5 text-xs font-medium transition-colors duration-150',
+            value === o.value ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.12)]' : 'text-ink-2 hover:text-ink',
           )}
         >
           {o.label}
@@ -239,10 +286,14 @@ export function Segmented<T extends string>({
 
 // ---------------------------------------------------------------- states
 
+/** Loading: a pen stroke moving along a line, with the label underneath. */
 export function Spinner({ label = 'Loading' }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 py-10 text-sm text-ink-2">
-      <LoaderCircle className="size-4 animate-spin" aria-hidden /> {label}…
+    <div className="fade-in flex flex-col items-center justify-center gap-3 py-12 text-sm text-ink-2" role="status">
+      <div className="w-40 border-b border-line">
+        <div className="pen-line" />
+      </div>
+      <span className="display-italic text-[15px]">{label}…</span>
     </div>
   )
 }
@@ -251,7 +302,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   const message = error instanceof ApiError ? error.message : 'Something went wrong.'
   const errors = error instanceof ApiError ? error.errors : []
   return (
-    <div role="alert" className="rounded-lg border border-line bg-surface p-4 text-sm">
+    <div role="alert" className="fade-in rounded-md border border-line border-l-[3px] border-l-critical bg-surface p-4 text-sm">
       <div className="flex items-start gap-2">
         <CircleAlert className="mt-0.5 size-4 shrink-0 text-critical" aria-hidden />
         <div className="min-w-0 flex-1">
@@ -276,9 +327,9 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 
 export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+    <div className="rise flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
       <div className="text-ink-2">{icon ?? <Inbox className="size-6" aria-hidden />}</div>
-      <div className="text-sm font-medium">{title}</div>
+      <div className="display text-lg font-medium">{title}</div>
       {children && <div className="max-w-md text-sm text-ink-2">{children}</div>}
     </div>
   )
@@ -310,7 +361,7 @@ export function Th({
       scope="col"
       aria-sort={sort}
       className={clsx(
-        'border-b border-line px-4 py-2.5 text-xs font-medium whitespace-nowrap text-ink-2',
+        'border-b-2 border-double border-axis px-4 py-2.5 font-mono text-[10.5px] font-medium tracking-[0.12em] whitespace-nowrap text-ink-2 uppercase',
         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
         className,
       )}
@@ -334,7 +385,7 @@ export function Td({
   return (
     <td
       className={clsx(
-        'border-b border-line px-4 py-2.5 whitespace-nowrap',
+        'border-b border-line px-4 py-2.5 whitespace-nowrap transition-colors duration-150',
         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
         numeric && 'num font-mono text-[13px]',
         className,

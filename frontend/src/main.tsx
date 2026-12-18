@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { ApiError } from './api/client'
 import { Layout } from './components/Layout'
-import { SessionProvider, useSession } from './state/session'
+import { SessionProvider } from './state/session'
 import { AuthProvider } from './state/auth'
 import { AuthGate } from './components/AuthGate'
 import { DashboardPage } from './pages/Dashboard'
@@ -36,8 +36,24 @@ const queryClient = new QueryClient({
 })
 
 function ThemedToaster() {
-  const { theme } = useSession()
-  return <Toaster position="bottom-right" theme={theme} closeButton />
+  return (
+    <Toaster
+      position="bottom-right"
+      theme="light"
+      closeButton
+      toastOptions={{
+        style: {
+          background: 'var(--surface)',
+          color: 'var(--ink)',
+          border: '1px solid var(--line)',
+          borderLeft: '3px solid var(--accent)',
+          borderRadius: '6px',
+          boxShadow: 'var(--paper-shadow)',
+          fontFamily: 'var(--font-sans)',
+        },
+      }}
+    />
+  )
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -17,7 +17,7 @@ import {
 import { useOverview, usePrecision } from '../api/hooks'
 import { CategoryBadge } from '../components/badges'
 import { LedgerFigure } from '../components/figures'
-import { ThemeToggle } from '../components/Layout'
+import { Wordmark } from '../components/Layout'
 import { CATEGORY_ACTION, categoryRule } from '../lib/breaks'
 import type { BreakCategory } from '../api/client'
 
@@ -33,11 +33,11 @@ import { clsx } from '../components/ui'
 export function HomePage() {
   return (
     <div className="min-h-full bg-plane">
-      <header className="border-b border-line bg-surface">
+      <header className="sticky top-0 z-20 border-b border-line bg-plane/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-4">
-          <Link to="/" className="flex items-center gap-2.5">
-            <img src="/favicon.svg" alt="" className="size-7" />
-            <span className="text-sm font-semibold">Agentic Recon</span>
+          <Link to="/" className="group flex items-center gap-3">
+            <img src="/favicon.svg" alt="" className="size-8 transition-transform duration-300 group-hover:-rotate-6" />
+            <Wordmark />
           </Link>
           <nav className="ml-auto flex items-center gap-1 text-sm" aria-label="Main">
             <Link to="/tour" className="rounded-lg px-3 py-1.5 text-ink-2 hover:bg-wash hover:text-ink">
@@ -49,9 +49,6 @@ export function HomePage() {
             <a href="/swagger-ui.html" target="_blank" rel="noreferrer" className="hidden rounded-lg px-3 py-1.5 text-ink-2 hover:bg-wash hover:text-ink sm:block">
               API
             </a>
-            <span className="ml-2 hidden sm:block">
-              <ThemeToggle />
-            </span>
           </nav>
         </div>
       </header>
@@ -77,13 +74,13 @@ function Hero() {
   const o = overview.data
 
   return (
-    <section className="grid items-center gap-10 py-16 lg:grid-cols-[1.3fr_1fr] lg:py-24">
-      <div>
-        <p className="mb-3 text-sm font-medium text-accent-text">Fractional-share reconciliation</p>
-        <h1 className="text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
-          Find every share where our books and the clearing house disagree.
+    <section className="grid items-center gap-12 py-16 lg:grid-cols-[1.3fr_1fr] lg:py-24">
+      <div className="stagger">
+        <p className="ledger-label mb-4">Fractional-share reconciliation</p>
+        <h1 className="display text-5xl leading-[1.02] font-[400] sm:text-[4.2rem]">
+          Every share, <span className="display-italic text-critical-text">accounted&nbsp;for.</span>
         </h1>
-        <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-2">
+        <p className="mt-6 max-w-xl text-lg leading-relaxed text-ink-2">
           Customers buy fractions of a share, so our ledger counts to{' '}
           <strong className="text-ink">{placesText(precision.ledger)}</strong>. The clearing house settles to{' '}
           <strong className="text-ink">{placesText(precision.settlement)}</strong>. This app compares the two every day,
@@ -93,21 +90,21 @@ function Hero() {
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
             to="/tour"
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:brightness-110"
+            className="inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-sm font-medium text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)] transition hover:brightness-110 active:scale-[0.97]"
           >
             <Compass className="size-4" aria-hidden /> Take the 2-minute guided tour
           </Link>
           <Link
             to="/dashboard"
-            className="inline-flex h-11 items-center gap-2 rounded-lg border border-line bg-surface px-5 text-sm font-medium hover:bg-wash"
+            className="inline-flex h-11 items-center gap-2 rounded-md border border-line bg-surface px-5 text-sm font-medium transition hover:border-axis hover:bg-wash active:scale-[0.97]"
           >
             <LayoutDashboard className="size-4" aria-hidden /> Open the dashboard
           </Link>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-line bg-surface p-6">
-        <div className="text-xs font-medium text-ink-2">Right now</div>
+      <div className="rise rounded-lg border border-line bg-surface p-6 shadow-paper" style={{ animationDelay: '250ms' }}>
+        <div className="ledger-label">Right now</div>
         {o ? (
           <>
             <div className="mt-1 text-sm text-ink-2">Trades on {longDate(o.tradeDate)}</div>
@@ -218,7 +215,7 @@ function ExampleBox({
   highlight?: boolean
 }) {
   return (
-    <li className={clsx('rounded-xl border bg-surface p-5', highlight ? 'border-series-1' : 'border-line')}>
+    <li className={clsx('rounded-lg border bg-surface p-5', highlight ? 'border-series-1' : 'border-line')}>
       <div className="mb-3 flex items-center gap-2 text-xs font-medium text-ink-2">
         <Icon className="size-4" aria-hidden /> {label}
       </div>
@@ -248,7 +245,7 @@ function Kinds() {
       title="Most differences are harmless. Some are not."
       intro="Every difference is sorted into one of five kinds the moment it is found, and handled accordingly."
     >
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="overflow-hidden rounded-lg border border-line bg-surface">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs text-ink-2">
@@ -310,7 +307,7 @@ function Daily() {
     <Section eyebrow="A day in the life" title="Four steps, every business day">
       <ol className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {steps.map((s, i) => (
-          <li key={s.title} className="flex flex-col rounded-xl border border-line bg-surface p-5">
+          <li key={s.title} className="flex flex-col rounded-lg border border-line bg-surface p-5">
             <div className="mb-4 flex items-center gap-3">
               <span className="grid size-8 place-items-center rounded-full bg-accent-wash text-sm font-semibold">{i + 1}</span>
               <s.icon className="size-4 text-ink-2" aria-hidden />
@@ -333,7 +330,7 @@ function Glossary() {
   const precision = usePrecision()
   return (
     <Section eyebrow="Words you’ll see" title="Glossary">
-      <dl className="grid gap-x-10 gap-y-5 rounded-xl border border-line bg-surface p-6 md:grid-cols-2">
+      <dl className="grid gap-x-10 gap-y-5 rounded-lg border border-line bg-surface p-6 md:grid-cols-2">
         {Object.values(glossary(precision)).map((g) => (
           <div key={g.term}>
             <dt className="text-sm font-medium">{g.term}</dt>
@@ -348,7 +345,7 @@ function Glossary() {
 function Footer() {
   return (
     <footer className="flex flex-col items-center gap-4 border-t border-line py-12 text-center">
-      <p className="text-lg font-medium">Ready to see it work?</p>
+      <p className="display text-3xl font-[450]">Ready to see it work?</p>
       <div className="flex flex-wrap justify-center gap-3">
         <Link
           to="/tour"
@@ -382,8 +379,8 @@ function Section({
 }) {
   return (
     <section className="border-t border-line py-14">
-      <p className="text-xs font-medium tracking-wide text-accent-text uppercase">{eyebrow}</p>
-      <h2 className="mt-2 text-2xl font-semibold tracking-tight">{title}</h2>
+      <p className="ledger-label text-critical-text">{eyebrow}</p>
+      <h2 className="display mt-3 text-[2.2rem] leading-tight font-[450]">{title}</h2>
       {intro && <p className="mt-2 max-w-2xl text-ink-2">{intro}</p>}
       <div className="mt-8">{children}</div>
     </section>

@@ -54,18 +54,18 @@ export function HowToRead({ id, title = 'How to read this page', children }: { i
     localStorage.setItem(key, next ? 'open' : 'closed')
   }
   return (
-    <div className="mb-6 rounded-xl border border-line bg-accent-wash">
+    <div className="rise mb-7 rounded-r-md border border-line border-l-[3px] border-l-series-1 bg-surface">
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-5 py-3 text-left text-sm font-medium"
+        className="flex w-full items-center gap-2 px-5 py-2.5 text-left"
       >
-        <Lightbulb className="size-4 text-series-1" aria-hidden />
-        <span className="flex-1">{title}</span>
-        <ChevronDown className={clsx('size-4 text-ink-2 transition-transform', open && 'rotate-180')} aria-hidden />
+        <Lightbulb className="size-4 text-critical-text" aria-hidden />
+        <span className="display-italic flex-1 text-[16px]">{title}</span>
+        <ChevronDown className={clsx('size-4 text-ink-2 transition-transform duration-300', open && 'rotate-180')} aria-hidden />
       </button>
-      {open && <div className="space-y-2 px-5 pb-4 text-sm leading-relaxed text-ink">{children}</div>}
+      {open && <div className="fade-in max-w-4xl space-y-2 px-5 pb-4 text-[14px] leading-relaxed text-ink-2 [&_strong]:text-ink">{children}</div>}
     </div>
   )
 }

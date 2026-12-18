@@ -82,7 +82,7 @@ export function SettlementPage() {
           </div>
 
           {result && (
-            <div className="flex items-start justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4 text-sm" aria-live="polite">
+            <div className="flex items-start justify-between gap-4 rounded-lg border border-line bg-surface px-5 py-4 text-sm" aria-live="polite">
               <div>
                 <div className="font-medium">
                   Loaded {count(result.recordsWritten)} records from {result.source === 'FILE' ? 'the uploaded file' : 'the simulator'}

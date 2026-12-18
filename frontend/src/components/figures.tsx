@@ -17,10 +17,10 @@ export function LedgerFigure({ value }: { value: string | null | undefined }) {
     <span className="num font-mono" title={value}>
       {group(kept)}
       <span
-        className={clsx('rounded-sm', hasDropped ? 'bg-dropped text-ink' : 'text-ink-2')}
+        className={clsx('rounded-sm', hasDropped ? 'dropped-digits bg-dropped text-ink' : 'text-ink-2')}
         aria-label={hasDropped ? `, then ${dropped} dropped by settlement` : undefined}
       >
-        {dropped}
+        <span>{dropped}</span>
       </span>
     </span>
   )

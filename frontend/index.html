@@ -5,14 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Agentic Recon</title>
-    <script>
-      // Apply the saved theme before first paint, so there is no flash.
-      (function () {
-        var pref = localStorage.getItem('theme') || 'system';
-        var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>

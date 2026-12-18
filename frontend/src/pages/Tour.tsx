@@ -125,7 +125,7 @@ function StepCard({
   return (
     <li
       className={clsx(
-        'rounded-xl border bg-surface',
+        'rounded-lg border bg-surface',
         state === 'active' ? 'border-series-1 shadow-sm' : 'border-line',
         state === 'locked' && 'opacity-60',
       )}
