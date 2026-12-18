@@ -44,7 +44,7 @@ public class LedgerService {
     private final AuditService auditService;
 
     public RecordResult record(TradeEvent event) {
-        calendar.requireBusinessDay(event.tradeDate());
+        calendar.requireTradingDay(event.tradeDate());
 
         ReconciliationProfile profile = profileService.current(event.companyId());
         int ledgerScale = profile.getLedgerScale();

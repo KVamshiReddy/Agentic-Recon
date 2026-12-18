@@ -177,7 +177,7 @@ Every call needs a sign-in. For `curl`, create an API key with the **Operator** 
 
 ```bash
 KEY=ark_...    # the key, shown once when you create it
-D=2026-12-10   # any business day
+D=2026-12-10   # any trading day
 AUTH="Authorization: Bearer $KEY"
 # 1. Trades: 200 random fills, recorded at the ledger precision (8dp by default)
 curl -H "$AUTH" -X POST "localhost:8080/api/trades/simulate?count=200&tradeDate=$D"
@@ -196,7 +196,7 @@ curl -H "$AUTH" -X POST "localhost:8080/api/breaks/{breakId}/close" \
 curl -H "$AUTH" "localhost:8080/api/breaks/{breakId}/audit"
 ```
 
-`tradeDate` is optional everywhere. It defaults to today in the market time zone, or the last business day on weekends and holidays. An explicit date must be a business day.
+`tradeDate` is optional everywhere. It defaults to today in the market time zone, or the last trading day on weekends and holidays. An explicit date must be a trading day.
 
 ---
 
@@ -299,7 +299,7 @@ Every working page has a collapsible "How to read this page" box, and terms like
 | Optimistic locking on breaks | Two operators acting on the same break cannot overwrite each other silently; the second gets `409`. |
 | Duplicate-fill check plus unique constraint | The check is cheap; the constraint is the real guarantee and also catches two deliveries of the same fill arriving at once. |
 | Two aggregate queries instead of one query per symbol | One consistent snapshot of both sides, and no thread pool fighting over database connections. |
-| T+1 from a business-day calendar | Fridays settle Monday; configured holidays are skipped. Settlement is keyed by trade date, so a weekend never collides. |
+| Two calendars, worked out from their rules | Trade dates follow the exchange's holidays; T+1 follows the bank holidays, so Columbus Day trades but doesn't settle. Rules never run out, unlike a list. Settlement is keyed by trade date, so a weekend never collides. |
 | Settlement loaded once per date unless `replace=true` | A settlement file is the complete picture for its date. Replacing swaps the whole set in one transaction. |
 | Fault injection in the settlement simulator | Every break category can be demonstrated and tested on demand, deterministically. |
 | Response objects, not database entities | The API shape can't change by accident when the schema does. |
@@ -338,7 +338,7 @@ GET  /api/settlements?tradeDate=
 ```
 GET  /api/positions?tradeDate=
 GET  /api/overview?tradeDate=                        dashboard summary for one trade date
-GET  /api/settings                                    current trade date, holidays, thresholds, scales
+GET  /api/settings                                    current trade date, market and settlement holidays, thresholds, scales
 GET  /api/profile                                     the reconciliation profile (precision, rounding, thresholds)
 PUT  /api/profile                                     change it (audited; ADMIN)
 GET  /api/profile/history                             every change made to the profile
@@ -400,13 +400,25 @@ Without a preview (`curl`, scripts), `POST /api/settlements/upload` reads saved 
 
 ## Configuration
 
-The calendar is set in `application.yml`:
+**The calendar** follows the US rules for every year, worked out in `common/UsMarketHolidays.java`, so there is no list to keep up to date:
+
+| | Closed | Effect |
+|---|---|---|
+| **Exchange holidays** (NYSE, Nasdaq) | New Year's Day, Martin Luther King Jr. Day, Washington's Birthday, Good Friday, Memorial Day, Juneteenth, Independence Day, Labor Day, Thanksgiving, Christmas. A Saturday holiday closes the Friday before (except New Year's Day), a Sunday one the Monday after. | Not a trade date: fills and runs for it are refused |
+| **Settlement holidays** (Federal Reserve bank holidays, plus Good Friday) | The same, plus **Columbus Day** and **Veterans Day**. A Sunday holiday moves to Monday; a Saturday one doesn't move. | Skipped by T+1. On Columbus Day the market trades, but Friday's and Monday's trades both settle on Tuesday |
+
+Only one-off closures, which no rule can predict, are set in `application.yml`:
 
 ```yaml
 reconciliation:
-  zone: America/New_York                # decides "today"
-  holidays: [2026-12-25, 2027-01-01]    # skipped by T+1, rejected as trade dates
+  zone: America/New_York        # decides "today"
+  extra-market-closures: []     # e.g. a national day of mourning: no trading
+  extra-settlement-closures: [] # e.g. a DTC closure announced in an Important Notice
 ```
+
+Check the exchange's and DTC's holiday notices once a year: the rules match the published calendar through 2028 (tested), but a one-off closure is only known when it is announced.
+
+> **Open question, to verify with DTC:** when a holiday falls on a Saturday, the exchange closes the Friday before (Fri 3 Jul 2026, Fri 24 Dec 2027) but the banks stay open. The app assumes trades still **settle** on that Friday. If DTC doesn't settle then, add those dates to `extra-settlement-closures` (or a rule in `UsMarketHolidays.bankObserved`). The code carries a `TODO(verify with DTC)` at that spot.
 
 Precision, rounding and thresholds live in each company's **reconciliation profile**, stored in the database (table `reconciliation_profiles`). A new company starts with the defaults below. Read it with `GET /api/profile`; an admin changes it on the Profile page or with `PUT /api/profile`:
 
@@ -500,7 +512,7 @@ docker exec -it agentic-recon-kafka /opt/kafka/bin/kafka-console-producer.sh `
 DEFAULT:fill_1|{"companyCode":"DEFAULT","fillId":"fill_1","userId":"user_1","symbol":"AAPL","shares":"0.26392188","price":"189.45","notional":"50.00","tradeDate":"2026-12-17"}
 ```
 
-The fill then shows on the **Trades** page for its trade date (change `2026-12-17` to a business day you are looking at).
+The fill then shows on the **Trades** page for its trade date (change `2026-12-17` to a trading day you are looking at).
 
 **Message format:** JSON with `companyCode, fillId, userId, symbol, side, shares, price, notional, tradeDate`. `side` is `BUY` or `SELL` (left out: `BUY`).
 
@@ -513,7 +525,7 @@ The fill then shows on the **Trades** page for its trade date (change `2026-12-1
 | Outcome | What happens |
 |---|---|
 | Recorded, or already in the ledger | Done. A redelivered fill is skipped as a duplicate, never counted twice. |
-| Can never be recorded: bad JSON, a failed check, an unknown company, not a business day, too many decimal places | Sent straight to the dead-letter topic |
+| Can never be recorded: bad JSON, a failed check, an unknown company, not a trading day, too many decimal places | Sent straight to the dead-letter topic |
 | Might pass later: the database briefly down, a timeout | Retried 3 times, 1 second apart, then sent to the dead-letter topic |
 
 A message is never dropped silently. The dead-letter copy keeps the original text, and its headers carry the error (`kafka_dlt-exception-message`) and the original topic, partition and offset. Read the dead-letter topic with `kafka-console-consumer.sh --topic trades.fills.DLT --from-beginning --property print.headers=true`.
@@ -553,7 +565,7 @@ Health checks and metrics come from Spring Boot Actuator on a **port of their ow
 **The operations check** runs every minute (`MONITORING_INTERVAL`) over every company. It refreshes the gauges and raises an alert for:
 
 - each run that ended **FAILED** since the last check, including runs cut off by a restart;
-- breaks still **open more than 2 business days** (`BREAK_AGEING_DAYS`) after their trade date. Each break is reported once, when it starts ageing, not at every check (after a restart, once more).
+- breaks still **open more than 2 trading days** (`BREAK_AGEING_DAYS`) after their trade date. Each break is reported once, when it starts ageing, not at every check (after a restart, once more).
 
 Alerts are written to the log as warnings, starting `ALERT RUN_FAILED [ACME]` or `ALERT BREAKS_AGEING [ACME]`. Each alert goes to every `AlertNotifier` bean (`monitoring/AlertNotifier.java`), so Slack or e-mail is one more class. `MONITORING_CHECKS=false` stops the check; the counters still count.
 
@@ -575,7 +587,7 @@ Prometheus alert rules to start from:
 | `MANAGEMENT_ADDRESS` | `127.0.0.1` | `0.0.0.0` in a container (and don't publish the port outside) |
 | `MONITORING_CHECKS` | `true` | `false` stops the regular check |
 | `MONITORING_INTERVAL` | `1m` | time between checks |
-| `BREAK_AGEING_DAYS` | `2` | business days after its trade date before an open break is ageing |
+| `BREAK_AGEING_DAYS` | `2` | trading days after its trade date before an open break is ageing |
 
 ### Settings in a .env file
 

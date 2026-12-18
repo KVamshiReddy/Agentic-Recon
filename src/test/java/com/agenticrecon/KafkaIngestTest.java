@@ -105,7 +105,7 @@ class KafkaIngestTest extends ApiTestSupport {
         String key = sendFill(COMPANY, "kafka_weekend", "1.00000000", "2026-11-07");
 
         ConsumerRecord<String, String> dead = awaitDeadLetter(key);
-        assertThat(exceptionMessage(dead)).contains("is not a business day");
+        assertThat(exceptionMessage(dead)).contains("is not a trading day");
     }
 
     @Test

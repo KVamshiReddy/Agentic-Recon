@@ -36,7 +36,7 @@ import java.time.LocalDate;
 
 /**
  * Trade ingestion. Dates default to the current trade date (today, or the last
- * business day on weekends and holidays) and must be business days.
+ * trading day on weekends and holidays) and must be trading days.
  */
 @RestController
 @RequestMapping("/api/trades")

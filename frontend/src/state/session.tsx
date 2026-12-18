@@ -8,7 +8,10 @@ interface Session {
   /** The trade date every screen works on. Undefined until the calendar loads. */
   tradeDate: string | undefined
   currentTradeDate: string | undefined
+  /** Weekdays the exchange is closed: not trade dates. */
   holidays: string[]
+  /** Weekdays nothing settles: skipped when working out T+1. */
+  settlementHolidays: string[]
   setTradeDate: (iso: string) => string | null
   stepTradeDate: (direction: 1 | -1) => void
   /** The name the audit trail records for this person's actions: their username. */
@@ -24,6 +27,7 @@ const TRADE_DATE_KEY = 'tradeDate'
 export function SessionProvider({ children }: { children: ReactNode }) {
   const calendar = useSettings()
   const holidays = useMemo(() => calendar.data?.holidays ?? [], [calendar.data])
+  const settlementHolidays = useMemo(() => calendar.data?.settlementHolidays ?? [], [calendar.data])
   const currentTradeDate = calendar.data?.currentTradeDate
 
   const [chosen, setChosen] = useState<string | null>(() => sessionStorage.getItem(TRADE_DATE_KEY))
@@ -67,12 +71,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       tradeDate,
       currentTradeDate,
       holidays,
+      settlementHolidays,
       setTradeDate,
       stepTradeDate,
       actor,
       settings: calendar.data,
     }),
-    [tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, calendar.data],
+    [tradeDate, currentTradeDate, holidays, settlementHolidays, setTradeDate, stepTradeDate, actor, calendar.data],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

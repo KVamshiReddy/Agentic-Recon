@@ -24,7 +24,7 @@ import { useOverview, useSettings } from '../api/hooks'
 import { ApiError } from '../api/client'
 import { useSession } from '../state/session'
 import { useAuth } from '../state/auth'
-import { longDate, nextBusinessDay } from '../lib/calendar'
+import { longDate, settlementDate } from '../lib/calendar'
 import { count } from '../lib/format'
 import { Button, clsx } from './ui'
 import { InfoTip } from './help'
@@ -276,7 +276,7 @@ export function Wordmark({ className }: { className?: string }) {
 
 /** The trade date every screen works on, in a slim strip under the main bar. */
 function DateBar() {
-  const { tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate } = useSession()
+  const { tradeDate, currentTradeDate, settlementHolidays, setTradeDate, stepTradeDate } = useSession()
   const [draft, setDraft] = useState(tradeDate ?? '')
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -336,7 +336,7 @@ function DateBar() {
           <span className="text-critical-text">{problem}. Pick a business day.</span>
         ) : tradeDate ? (
           <>
-            {longDate(tradeDate)} · settles on {longDate(nextBusinessDay(tradeDate, holidays))} (T+1)
+            {longDate(tradeDate)} · settles on {longDate(settlementDate(tradeDate, settlementHolidays))} (T+1)
           </>
         ) : null}
       </div>

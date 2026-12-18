@@ -26,7 +26,7 @@ import java.time.Duration;
  *
  * What happens when recording a fill fails:
  * - Input that can never be recorded (bad JSON, failed validation, unknown
- *   company, not a business day, too many decimal places) goes straight to the
+ *   company, not a trading day, too many decimal places) goes straight to the
  *   dead-letter topic. Trying again would give the same answer.
  * - Anything else (the database briefly down, a timeout) is tried again a few
  *   times, then goes to the dead-letter topic.

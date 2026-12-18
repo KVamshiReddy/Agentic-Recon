@@ -39,7 +39,7 @@ import {
   clsx,
 } from '../components/ui'
 import { HowToRead, Term } from '../components/help'
-import { longDate, nextBusinessDay } from '../lib/calendar'
+import { longDate, settlementDate } from '../lib/calendar'
 import { count } from '../lib/format'
 import { placesDp, placesText, roundingLabel } from '../lib/precision'
 import { useSession } from '../state/session'
@@ -49,7 +49,7 @@ const MAX_BYTES = 2 * 1024 * 1024
 
 export function SettlementPage() {
   const precision = usePrecision()
-  const { tradeDate, holidays } = useSession()
+  const { tradeDate, settlementHolidays } = useSession()
   const records = useSettlements(tradeDate)
   const loaded = (records.data?.length ?? 0) > 0
   const [result, setResult] = useState<SettlementResult | null>(null)
@@ -60,7 +60,7 @@ export function SettlementPage() {
         title="Settlement"
         subtitle={
           tradeDate &&
-          `The clearing house’s file for trades on ${longDate(tradeDate)}, which settle on ${longDate(nextBusinessDay(tradeDate, holidays))}.`
+          `The clearing house’s file for trades on ${longDate(tradeDate)}, which settle on ${longDate(settlementDate(tradeDate, settlementHolidays))}.`
         }
       />
       <HowToRead id="settlement">

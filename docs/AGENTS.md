@@ -87,7 +87,7 @@ a person who will check your work: the figures you used and your conclusion.
   `400` lists every problem in `errors`. Retry only on network errors and `5xx`.
 - **Quantities are exact decimal strings** (`"0.26392188"`). Parse them as
   decimals, never as floating-point numbers.
-- **Dates** are ISO `YYYY-MM-DD` trade dates and must be business days; leaving
+- **Dates** are ISO `YYYY-MM-DD` trade dates and must be trading days; leaving
   `tradeDate` out means the current trade date.
 
 ## 6. Who sees what

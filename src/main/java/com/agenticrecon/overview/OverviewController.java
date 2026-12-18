@@ -28,7 +28,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +38,9 @@ import java.util.Optional;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class OverviewController {
+
+    /** The UI gets the holidays from this many years back to this many years ahead. */
+    private static final int CALENDAR_YEARS = 5;
 
     private final TradeRecordRepository tradeRecordRepository;
     private final SettlementRecordRepository settlementRecordRepository;
@@ -102,12 +104,14 @@ public class OverviewController {
     @GetMapping("/settings")
     public SettingsResponse settings(@AuthenticationPrincipal SignedInUser user) {
         ReconciliationProfile profile = profileService.current(user.companyId());
-        List<LocalDate> holidays = new ArrayList<>(properties.holidays());
-        Collections.sort(holidays);
+        LocalDate today = calendar.currentTradeDate();
+        LocalDate from = LocalDate.of(today.getYear() - CALENDAR_YEARS, 1, 1);
+        LocalDate to = LocalDate.of(today.getYear() + CALENDAR_YEARS, 12, 31);
         return new SettingsResponse(
-                calendar.currentTradeDate(),
+                today,
                 properties.zone().getId(),
-                holidays,
+                calendar.marketHolidays(from, to),
+                calendar.settlementHolidays(from, to),
                 profile.getRoundingThreshold().stripTrailingZeros().toPlainString(),
                 profile.getCriticalThreshold().stripTrailingZeros().toPlainString(),
                 profile.isAutoResolveEnabled(),

@@ -218,7 +218,7 @@ class ReconciliationApiTest extends ApiTestSupport {
 
         mvc.perform(post("/api/trades/simulate?tradeDate=2026-11-14"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("2026-11-14 is not a business day (weekend or configured holiday)"));
+                .andExpect(jsonPath("$.detail").value("2026-11-14 is not a trading day (weekend)"));
 
         mvc.perform(get("/api/breaks?status=NOPE")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/breaks?sort=nope")).andExpect(status().isBadRequest());
@@ -301,6 +301,8 @@ class ReconciliationApiTest extends ApiTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.zone").value("America/New_York"))
                 .andExpect(jsonPath("$.holidays", hasItem("2026-12-25")))
+                .andExpect(jsonPath("$.holidays", hasItem("2027-03-26")))
+                .andExpect(jsonPath("$.settlementHolidays", hasItem("2026-10-12")))
                 .andExpect(jsonPath("$.roundingThreshold").value("0.005"))
                 .andExpect(jsonPath("$.criticalThreshold").value("0.1"))
                 .andExpect(jsonPath("$.autoResolveEnabled").value(true))

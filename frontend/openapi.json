@@ -715,6 +715,13 @@
           "roundingThreshold" : {
             "type" : "string"
           },
+          "settlementHolidays" : {
+            "items" : {
+              "format" : "date",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "settlementRounding" : {
             "enum" : [ "UP", "DOWN", "CEILING", "FLOOR", "HALF_UP", "HALF_DOWN", "HALF_EVEN", "UNNECESSARY" ],
             "type" : "string"
@@ -727,7 +734,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "aiEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementRounding", "settlementScale", "zone" ],
+        "required" : [ "aiEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementHolidays", "settlementRounding", "settlementScale", "zone" ],
         "type" : "object"
       },
       "Settlement" : {

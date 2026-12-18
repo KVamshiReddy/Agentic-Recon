@@ -10,7 +10,7 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param scheduledChecks    false stops the regular check (the metrics are still counted)
  * @param ageingBusinessDays an open break is ageing once its trade date is more than
- *                           this many business days before today
+ *                           this many trading days before today
  * @param maxDetailLines     at most this many runs or breaks are listed in one alert
  */
 @Validated

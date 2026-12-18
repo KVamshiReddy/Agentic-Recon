@@ -18,7 +18,7 @@ import { placesText } from '../lib/precision'
 import { Term } from '../components/help'
 import { Button, Checkbox, ErrorBox, PageHeader, Select, Table, Td, Th, clsx } from '../components/ui'
 import { categoryHelp } from '../lib/breaks'
-import { longDate, nextBusinessDay } from '../lib/calendar'
+import { longDate, settlementDate } from '../lib/calendar'
 import { count } from '../lib/format'
 import { useSession } from '../state/session'
 
@@ -37,7 +37,7 @@ const FAULTS: { key: keyof FaultCounts; label: string; hint: string }[] = [
  * behind is what the rest of the app shows.
  */
 export function TourPage() {
-  const { tradeDate, holidays } = useSession()
+  const { tradeDate, settlementHolidays } = useSession()
   const [step, setStep] = useState<Step>(1)
   const [sim, setSim] = useState<SimulationResult | null>(null)
   const [settled, setSettled] = useState<SettlementResult | null>(null)
@@ -51,7 +51,7 @@ export function TourPage() {
   }
 
   if (!tradeDate) return null
-  const settleDate = longDate(nextBusinessDay(tradeDate, holidays))
+  const settleDate = longDate(settlementDate(tradeDate, settlementHolidays))
 
   return (
     <>

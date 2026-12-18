@@ -178,10 +178,13 @@ management:
 reconciliation:
   # Market time zone: decides "today" for default trade dates.
   zone: America/New_York
-  # Non-weekend dates with no trading or settlement (T+1 skips them).
-  holidays:
-    - 2026-12-25
-    - 2027-01-01
+  # US exchange holidays (no trading) and bank holidays (no settlement) are
+  # worked out from their rules for every year: see common/UsMarketHolidays.
+  # List here only one-off closures no rule can predict, as YYYY-MM-DD.
+  # The exchange closed, e.g. a national day of mourning (no trade dates):
+  extra-market-closures: []
+  # Nothing settles, e.g. a DTC closure announced in an Important Notice:
+  extra-settlement-closures: []
 
 ---
 # Fallback without a database server: embedded H2, stored on disk under ./data.

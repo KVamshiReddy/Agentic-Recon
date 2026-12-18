@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>each run that ended FAILED since the last check, including runs cut off
  *       by a shutdown and marked FAILED at startup;</li>
  *   <li>breaks still open more than {@code app.monitoring.ageing-business-days}
- *       business days after their trade date. Each break is reported once, when
+ *       trading days after their trade date. Each break is reported once, when
  *       it starts ageing, not again at every check.</li>
  * </ul>
  *
@@ -134,7 +134,7 @@ public class OperationsMonitor {
     LocalDate ageingCutoff() {
         LocalDate cutoff = calendar.currentTradeDate();
         for (int i = 0; i < properties.ageingBusinessDays(); i++) {
-            cutoff = calendar.previousBusinessDay(cutoff);
+            cutoff = calendar.previousTradingDay(cutoff);
         }
         return cutoff;
     }
@@ -221,7 +221,7 @@ public class OperationsMonitor {
             List<Break> fresh = entry.getValue();
             int total = totalByCompany.get(entry.getKey());
             String summary = fresh.size() + " break(s) still open more than " + properties.ageingBusinessDays()
-                    + " business days after their trade date (" + total + " ageing in all).";
+                    + " trading days after their trade date (" + total + " ageing in all).";
             List<String> details = new ArrayList<>();
             for (Break b : fresh) {
                 if (details.size() == properties.maxDetailLines()) {
