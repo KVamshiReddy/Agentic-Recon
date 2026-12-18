@@ -39,12 +39,17 @@ class SettlementCsvParserTest {
     }
 
     @Test
+    void acceptsANetSoldPosition() {
+        assertThat(parse("symbol,settled_shares\nAAPL,-1.25\n").get(0).settledShares()).hasToString("-1.25");
+    }
+
+    @Test
     void reportsEveryBadLineWithItsNumber() {
         BadRequestException ex = catchThrowableOfType(BadRequestException.class, () -> parse("""
                 symbol,settled_shares
                 AAPL,1.234
                 aapl,1.00
-                MSFT,-1
+                MSFT,1.2.3
                 TSLA,abc
                 NVDA,1.00
                 NVDA,2.00
@@ -55,7 +60,7 @@ class SettlementCsvParserTest {
         assertThat(ex.errors()).containsExactly(
                 "line 2: 1.234 has more than 2 decimal places",
                 "line 3: invalid symbol 'aapl'",
-                "line 4: settled shares cannot be negative",
+                "line 4: '1.2.3' is not a number",
                 "line 5: 'abc' is not a number",
                 "line 7: duplicate symbol NVDA",
                 "line 8: expected 2 columns, found 3");

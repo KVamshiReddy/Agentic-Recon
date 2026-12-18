@@ -97,7 +97,7 @@ function SortTh({
       <button
         type="button"
         onClick={() => onSort(next)}
-        className={clsx('inline-flex items-center gap-1 hover:text-ink', active && 'text-ink')}
+        className={clsx('inline-flex items-center gap-1 uppercase transition-colors hover:text-ink', active && 'text-ink')}
       >
         {children}
         {active && <Icon className="size-3" aria-hidden />}

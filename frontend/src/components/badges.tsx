@@ -36,6 +36,16 @@ const TONE_ICON: Record<Tone, string> = {
   critical: 'text-critical',
 }
 
+/** Stamp ink: the border and the text of a status stamp. */
+const TONE_STAMP: Record<Tone, string> = {
+  neutral: 'border-ink-2/60 text-ink-2',
+  info: 'border-series-1/70 text-accent-text',
+  good: 'border-good/70 text-good-text',
+  warning: 'border-warning/80 text-ink',
+  serious: 'border-serious/80 text-ink',
+  critical: 'border-critical/80 text-critical-text',
+}
+
 const TONE_WASH: Record<Tone, string> = {
   neutral: 'bg-wash',
   info: 'bg-accent-wash',
@@ -54,6 +64,26 @@ export function Chip({ tone, icon: Icon, label, spin }: { tone: Tone; icon: Luci
       )}
     >
       <Icon className={clsx('size-3.5 shrink-0', TONE_ICON[tone], spin && 'animate-spin')} aria-hidden />
+      {label}
+    </span>
+  )
+}
+
+/**
+ * A status as a rubber stamp: square, double-ruled, slightly askew, and it
+ * lands with a thump whenever the status appears or changes (key = status).
+ */
+export function Stamp({ tone, icon: Icon, label, spin }: { tone: Tone; icon: LucideIcon; label: string; spin?: boolean }) {
+  return (
+    <span
+      key={label}
+      className={clsx(
+        'stamp inline-flex items-center gap-1 rounded-[3px] border-[1.5px] px-1.5 py-[1px] font-mono text-[10px] font-semibold tracking-[0.1em] whitespace-nowrap uppercase',
+        'shadow-[inset_0_0_0_1px_color-mix(in_srgb,currentColor_18%,transparent)]',
+        TONE_STAMP[tone],
+      )}
+    >
+      <Icon className={clsx('size-3 shrink-0', TONE_ICON[tone], spin && 'animate-spin')} aria-hidden />
       {label}
     </span>
   )
@@ -88,16 +118,16 @@ const STATUS_STYLE: Record<BreakStatus, { tone: Tone; icon: LucideIcon }> = {
 
 export function StatusBadge({ status }: { status: BreakStatus }) {
   const s = STATUS_STYLE[status]
-  return <Chip tone={s.tone} icon={s.icon} label={STATUS_LABEL[status]} />
+  return <Stamp tone={s.tone} icon={s.icon} label={STATUS_LABEL[status]} />
 }
 
 export function RunStatusBadge({ status }: { status: RunStatus }) {
   switch (status) {
     case 'COMPLETED':
-      return <Chip tone="good" icon={CircleCheck} label="Completed" />
+      return <Stamp tone="good" icon={CircleCheck} label="Completed" />
     case 'FAILED':
-      return <Chip tone="critical" icon={CircleX} label="Failed" />
+      return <Stamp tone="critical" icon={CircleX} label="Failed" />
     case 'RUNNING':
-      return <Chip tone="info" icon={LoaderCircle} label="Running" spin />
+      return <Stamp tone="info" icon={LoaderCircle} label="Running" spin />
   }
 }

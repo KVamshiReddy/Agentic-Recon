@@ -3,6 +3,7 @@ package com.agenticrecon.auth;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -89,6 +90,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/api/auth/**").authenticated()
+
+                // Health and metrics: served only on the management port, which stays
+                // inside the network (see MonitoringConfig), for load balancers and scrapers.
+                .requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
 
                 // Creating companies: the platform admin only.
                 .requestMatchers("/api/admin/companies/**").hasAuthority(SignedInUser.PLATFORM_ADMIN)

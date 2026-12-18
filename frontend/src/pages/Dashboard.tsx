@@ -170,11 +170,12 @@ function NextAction({ o }: { o: Overview }) {
     <section
       aria-live="polite"
       className={clsx(
-        'flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl border px-6 py-5',
-        tone === 'info' && 'border-line bg-accent-wash',
-        tone === 'warn' && 'border-line bg-[color-mix(in_srgb,var(--warning)_14%,var(--surface))]',
-        tone === 'good' && 'border-line bg-[color-mix(in_srgb,var(--good)_10%,var(--surface))]',
-        tone === 'bad' && 'border-line bg-[color-mix(in_srgb,var(--critical)_10%,var(--surface))]',
+        'rise flex flex-wrap items-center gap-x-6 gap-y-4 rounded-lg border border-l-4 px-6 py-5 shadow-paper',
+        tone === 'info' && 'border-line bg-surface',
+        tone === 'info' && 'border-l-series-1',
+        tone === 'warn' && 'border-l-warning bg-[color-mix(in_srgb,var(--warning)_9%,var(--surface))]',
+        tone === 'good' && 'border-l-good bg-[color-mix(in_srgb,var(--good)_8%,var(--surface))]',
+        tone === 'bad' && 'border-l-critical bg-[color-mix(in_srgb,var(--critical)_8%,var(--surface))]',
       )}
     >
       <Icon
@@ -188,7 +189,7 @@ function NextAction({ o }: { o: Overview }) {
         aria-hidden
       />
       <div className="min-w-0 flex-1">
-        <div className="text-lg font-semibold">{headline}</div>
+        <div className="display text-[26px] leading-tight font-[500]">{headline}</div>
         <div className="mt-0.5 text-sm text-ink-2">{detail}</div>
       </div>
       {action}
@@ -297,7 +298,7 @@ function StepTile({
   action: ReactNode
 }) {
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+    <li className="flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3">
       <span className="relative grid size-9 shrink-0 place-items-center rounded-lg bg-wash">
         <Icon className="size-4 text-ink-2" aria-hidden />
         <span className="absolute -right-1.5 -bottom-1.5 rounded-full bg-surface">
@@ -402,7 +403,7 @@ function Line({ label, children }: { label: ReactNode; children: ReactNode }) {
 
 function TourInvite() {
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-dashed border-axis px-6 py-5">
+    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-dashed border-axis px-6 py-5">
       <Compass className="size-6 text-ink-2" aria-hidden />
       <div className="min-w-0 flex-1">
         <div className="font-medium">New here?</div>

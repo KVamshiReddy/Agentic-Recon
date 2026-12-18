@@ -25,6 +25,8 @@ public class AuditService {
     public static final String ENTITY_API_KEY = "API_KEY";
     public static final String ENTITY_COMPANY = "COMPANY";
     public static final String ENTITY_COLUMN_MAPPING = "COLUMN_MAPPING";
+    /** A ledger fill, by its fill id. */
+    public static final String ENTITY_TRADE = "TRADE";
 
     private final AuditLogRepository auditLogRepository;
     private final TradingCalendar calendar;

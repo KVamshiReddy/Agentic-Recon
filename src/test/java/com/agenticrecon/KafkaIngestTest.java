@@ -1,7 +1,9 @@
 package com.agenticrecon;
 
 import com.agenticrecon.auth.CompanyRepository;
+import com.agenticrecon.ledger.TradeRecord;
 import com.agenticrecon.ledger.TradeRecordRepository;
+import com.agenticrecon.ledger.TradeSide;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -103,7 +105,7 @@ class KafkaIngestTest extends ApiTestSupport {
         String key = sendFill(COMPANY, "kafka_weekend", "1.00000000", "2026-11-07");
 
         ConsumerRecord<String, String> dead = awaitDeadLetter(key);
-        assertThat(exceptionMessage(dead)).contains("is not a business day");
+        assertThat(exceptionMessage(dead)).contains("is not a trading day");
     }
 
     @Test
@@ -126,6 +128,57 @@ class KafkaIngestTest extends ApiTestSupport {
         // The original text is kept, so it can be fixed and sent again.
         assertThat(dead.value()).isEqualTo(garbage);
         awaitRecorded("kafka_after_garbage", date);
+    }
+
+    @Test
+    void sellIsRecordedAsASell() throws Exception {
+        String date = "2026-11-16";
+        String json = """
+                {"companyCode":"%s","fillId":"kafka_sell_1","userId":"user_1","symbol":"AAPL","side":"SELL",
+                 "shares":"0.50000000","price":"100","notional":"50","tradeDate":"%s"}
+                """.formatted(COMPANY, date);
+        send(COMPANY + ":kafka_sell_1", json);
+
+        awaitRecorded("kafka_sell_1", date);
+        TradeRecord fill = tradeRecordRepository.findByCompanyIdAndFillIdAndTradeDate(
+                companyId(), "kafka_sell_1", LocalDate.parse(date)).orElseThrow();
+        assertThat(fill.getSide()).isEqualTo(TradeSide.SELL);
+    }
+
+    @Test
+    void cancelMessageCancelsTheFillOnce() throws Exception {
+        String date = "2026-11-17";
+        String key = sendFill(COMPANY, "kafka_cancel_1", "1.00000000", date);
+        awaitRecorded("kafka_cancel_1", date);
+
+        String cancel = """
+                {"type":"CANCEL","companyCode":"%s","fillId":"kafka_cancel_1","tradeDate":"%s",
+                 "reason":"Busted by the venue"}
+                """.formatted(COMPANY, date);
+        send(key, cancel);
+        send(key, cancel);
+
+        Long companyId = companyId();
+        LocalDate tradeDate = LocalDate.parse(date);
+        await().atMost(WAIT).until(() -> tradeRecordRepository
+                .findByCompanyIdAndFillIdAndTradeDate(companyId, "kafka_cancel_1", tradeDate)
+                .orElseThrow().isCancelled());
+        TradeRecord fill = tradeRecordRepository
+                .findByCompanyIdAndFillIdAndTradeDate(companyId, "kafka_cancel_1", tradeDate).orElseThrow();
+        assertThat(fill.getCancelledBy()).isEqualTo("kafka");
+        assertThat(fill.getCancelReason()).isEqualTo("Busted by the venue");
+    }
+
+    @Test
+    void cancelOfAnUnknownFillGoesToDeadLetterTopic() throws Exception {
+        String key = COMPANY + ":kafka_no_such_fill";
+        send(key, """
+                {"type":"CANCEL","companyCode":"%s","fillId":"kafka_no_such_fill","tradeDate":"2026-11-18",
+                 "reason":"test"}
+                """.formatted(COMPANY));
+
+        ConsumerRecord<String, String> dead = awaitDeadLetter(key);
+        assertThat(exceptionMessage(dead)).contains("No fill kafka_no_such_fill");
     }
 
     // --- helpers ---

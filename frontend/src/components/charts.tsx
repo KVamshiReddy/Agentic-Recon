@@ -107,7 +107,7 @@ export function BarList({ rows, view, valueLabel }: { rows: BarRow[]; view: Char
               <span className="flex items-center gap-2">
                 {r.value > 0 && (
                   <span
-                    className="h-3 rounded-r-[4px] bg-series-1"
+                    className="grow-x h-3 rounded-r-[3px] bg-series-1 shadow-[inset_0_-1px_0_rgba(0,0,0,0.15)]"
                     style={{ width: `calc(${pct}% - 2.5rem)`, minWidth: 3 }}
                     aria-hidden
                   />

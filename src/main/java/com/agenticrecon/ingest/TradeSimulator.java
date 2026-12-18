@@ -3,6 +3,7 @@ package com.agenticrecon.ingest;
 import com.agenticrecon.ledger.LedgerService;
 import com.agenticrecon.ledger.LedgerService.RecordResult;
 import com.agenticrecon.ledger.TradeEvent;
+import com.agenticrecon.ledger.TradeSide;
 import com.agenticrecon.profile.ProfileService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,11 +49,13 @@ public class TradeSimulator {
     private final LedgerService ledgerService;
     private final ProfileService profileService;
 
-    public SimulationResult simulate(Long companyId, int count, LocalDate tradeDate) {
+    /** Records {@code count} random fills; each is a sell with a chance of {@code sellPercent} in 100. */
+    public SimulationResult simulate(Long companyId, int count, LocalDate tradeDate, int sellPercent) {
         int ledgerScale = profileService.current(companyId).getLedgerScale();
         int recorded = 0;
         for (int i = 0; i < count; i++) {
-            if (ledgerService.record(randomFill(companyId, tradeDate, ledgerScale)) == RecordResult.RECORDED) {
+            TradeEvent fill = randomFill(companyId, tradeDate, ledgerScale, sellPercent);
+            if (ledgerService.record(fill) == RecordResult.RECORDED) {
                 recorded++;
             }
         }
@@ -60,7 +63,7 @@ public class TradeSimulator {
         return new SimulationResult(tradeDate, count, recorded, count - recorded);
     }
 
-    private TradeEvent randomFill(Long companyId, LocalDate tradeDate, int ledgerScale) {
+    private TradeEvent randomFill(Long companyId, LocalDate tradeDate, int ledgerScale, int sellPercent) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         Instrument instrument = INSTRUMENTS.get(random.nextInt(INSTRUMENTS.size()));
 
@@ -73,11 +76,17 @@ public class TradeSimulator {
             shares = BigDecimal.ONE.movePointLeft(ledgerScale);
         }
 
+        TradeSide side = TradeSide.BUY;
+        if (random.nextInt(100) < sellPercent) {
+            side = TradeSide.SELL;
+        }
+
         return new TradeEvent(
                 companyId,
                 "fill_" + UUID.randomUUID(),
                 "user_" + random.nextInt(1000, 10_000),
                 instrument.symbol(),
+                side,
                 shares,
                 instrument.price(),
                 notional,

@@ -1,7 +1,9 @@
 /**
  * Business-day arithmetic on ISO dates (YYYY-MM-DD), mirroring the backend's
- * TradingCalendar: weekends and configured holidays are not business days.
- * Dates are handled in UTC so the browser's time zone never shifts them.
+ * TradingCalendar. Two holiday lists come from /api/settings: the days the
+ * exchange is closed (no trade dates) and the days nothing settles (bank
+ * holidays such as Columbus Day, and Good Friday). Dates are handled in UTC so
+ * the browser's time zone never shifts them.
  */
 
 function toDate(iso: string): Date {
@@ -21,6 +23,11 @@ export function addDays(iso: string, days: number): string {
 export function isBusinessDay(iso: string, holidays: readonly string[]): boolean {
   const day = toDate(iso).getUTCDay()
   return day !== 0 && day !== 6 && !holidays.includes(iso)
+}
+
+/** T+1: the first day after the trade date on which trades settle. */
+export function settlementDate(tradeDate: string, settlementHolidays: readonly string[]): string {
+  return nextBusinessDay(tradeDate, settlementHolidays)
 }
 
 export function nextBusinessDay(iso: string, holidays: readonly string[]): string {

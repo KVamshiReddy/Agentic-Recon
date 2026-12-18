@@ -20,6 +20,11 @@ import java.util.Optional;
  *   no ledger position             MISSING_INTERNAL    ESCALATED
  * </pre>
  *
+ * A side of exactly zero with nothing on the other side is no break: buys and
+ * sells that net to nothing leave nothing to settle, and a settled zero has
+ * nothing to match in the ledger. Positions may be negative (more sold than
+ * bought); only the size of the difference counts.
+ *
  * The difference is ledger minus settlement, computed exactly (no rounding)
  * and shown with at least the profile's compare scale: the finer of the
  * ledger and settlement scales. For an 8dp ledger against 2dp settlement
@@ -40,6 +45,13 @@ public class BreakClassifier {
     public Optional<Classification> classify(BigDecimal internal, BigDecimal settled, ReconciliationProfile profile) {
         if (internal == null && settled == null) {
             throw new IllegalArgumentException("At least one side must be present");
+        }
+
+        if (settled == null && internal.signum() == 0) {
+            return Optional.empty();
+        }
+        if (internal == null && settled.signum() == 0) {
+            return Optional.empty();
         }
 
         BigDecimal difference = difference(internal, settled, profile);

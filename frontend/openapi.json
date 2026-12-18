@@ -715,6 +715,13 @@
           "roundingThreshold" : {
             "type" : "string"
           },
+          "settlementHolidays" : {
+            "items" : {
+              "format" : "date",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "settlementRounding" : {
             "enum" : [ "UP", "DOWN", "CEILING", "FLOOR", "HALF_UP", "HALF_DOWN", "HALF_EVEN", "UNNECESSARY" ],
             "type" : "string"
@@ -727,7 +734,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "aiEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementRounding", "settlementScale", "zone" ],
+        "required" : [ "aiEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementHolidays", "settlementRounding", "settlementScale", "zone" ],
         "type" : "object"
       },
       "Settlement" : {
@@ -889,6 +896,37 @@
         "required" : [ "duplicates", "recorded", "requested", "tradeDate" ],
         "type" : "object"
       },
+      "TradeCancelRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "TradeCancelResponse" : {
+        "properties" : {
+          "fillId" : {
+            "type" : "string"
+          },
+          "rerunNeeded" : {
+            "type" : "boolean"
+          },
+          "result" : {
+            "enum" : [ "CANCELLED", "ALREADY_CANCELLED" ],
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fillId", "rerunNeeded", "result", "tradeDate" ],
+        "type" : "object"
+      },
       "TradeIngestResponse" : {
         "properties" : {
           "fillId" : {
@@ -922,6 +960,11 @@
           "shares" : {
             "type" : "number"
           },
+          "side" : {
+            "description" : "BUY or SELL. Left out: BUY.",
+            "enum" : [ "BUY", "SELL" ],
+            "type" : "string"
+          },
           "symbol" : {
             "minLength" : 1,
             "pattern" : "^[A-Z][A-Z0-9.]{0,19}$",
@@ -942,6 +985,22 @@
       },
       "TradeResponse" : {
         "properties" : {
+          "cancelReason" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "cancelled" : {
+            "type" : "boolean"
+          },
+          "cancelledAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "cancelledBy" : {
+            "nullable" : true,
+            "type" : "string"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -958,6 +1017,10 @@
           "shares" : {
             "type" : "string"
           },
+          "side" : {
+            "enum" : [ "BUY", "SELL" ],
+            "type" : "string"
+          },
           "symbol" : {
             "type" : "string"
           },
@@ -969,7 +1032,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "createdAt", "fillId", "notional", "price", "shares", "symbol", "tradeDate", "userId" ],
+        "required" : [ "cancelReason", "cancelled", "cancelledAt", "cancelledBy", "createdAt", "fillId", "notional", "price", "shares", "side", "symbol", "tradeDate", "userId" ],
         "type" : "object"
       },
       "Trades" : {
@@ -2475,6 +2538,17 @@
             "format" : "date",
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "sellPercent",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -2482,6 +2556,50 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SimulationResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trade-controller" ]
+      }
+    },
+    "/api/trades/{fillId}/cancel" : {
+      "post" : {
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "fillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tradeDate",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TradeCancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TradeCancelResponse"
                 }
               }
             },

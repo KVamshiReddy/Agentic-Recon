@@ -1,18 +1,24 @@
 package com.agenticrecon.ledger;
 
+import com.agenticrecon.audit.AuditService;
 import com.agenticrecon.common.Decimals;
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.common.error.BadRequestException;
+import com.agenticrecon.common.error.NotFoundException;
 import com.agenticrecon.profile.ProfileService;
 import com.agenticrecon.profile.ReconciliationProfile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.Optional;
 
 /**
- * Writes inbound fills into the internal ledger. This is the only path into
- * trade_records.
+ * Writes inbound fills into the internal ledger, and cancels them. This is the
+ * only path into trade_records.
  *
  * Replaying a fill, whether from a retried HTTP call or a redelivered message,
  * must never double-count a position. The existence check handles the common
@@ -30,12 +36,15 @@ public class LedgerService {
 
     public enum RecordResult { RECORDED, DUPLICATE }
 
+    public enum CancelResult { CANCELLED, ALREADY_CANCELLED }
+
     private final TradeRecordRepository tradeRecordRepository;
     private final TradingCalendar calendar;
     private final ProfileService profileService;
+    private final AuditService auditService;
 
     public RecordResult record(TradeEvent event) {
-        calendar.requireBusinessDay(event.tradeDate());
+        calendar.requireTradingDay(event.tradeDate());
 
         ReconciliationProfile profile = profileService.current(event.companyId());
         int ledgerScale = profile.getLedgerScale();
@@ -56,6 +65,7 @@ public class LedgerService {
                 .fillId(event.fillId())
                 .userId(event.userId())
                 .symbol(event.symbol())
+                .side(event.side())
                 .shares(event.shares())
                 .price(event.price())
                 .notional(event.notional())
@@ -74,9 +84,40 @@ public class LedgerService {
             throw e;
         }
 
-        log.debug("Fill recorded: fillId={} symbol={} shares={}",
-                record.getFillId(), record.getSymbol(), record.getShares());
+        log.debug("Fill recorded: fillId={} {} symbol={} shares={}",
+                record.getFillId(), record.getSide(), record.getSymbol(), record.getShares());
         return RecordResult.RECORDED;
+    }
+
+    /**
+     * Cancels a fill: it stays in the ledger, marked with who, when and why, and
+     * stops counting towards the position. A fill is cancelled at most once;
+     * cancelling it again changes nothing (a redelivered cancel is safe).
+     *
+     * To correct a fill, cancel it and record the right one under a new fill id.
+     * A trade date that was already reconciled needs a new run to see the change.
+     */
+    @Transactional
+    public CancelResult cancel(Long companyId, String fillId, LocalDate tradeDate, String reason, String actor) {
+        Optional<TradeRecord> found = tradeRecordRepository.findByCompanyIdAndFillIdAndTradeDate(
+                companyId, fillId, tradeDate);
+        if (found.isEmpty()) {
+            throw new NotFoundException("No fill " + fillId + " on trade date " + tradeDate);
+        }
+        TradeRecord fill = found.get();
+
+        int changed = tradeRecordRepository.cancel(fill.getId(), calendar.now(), actor, reason);
+        if (changed == 0) {
+            log.info("Fill already cancelled, nothing changed: company={} fillId={} tradeDate={}",
+                    companyId, fillId, tradeDate);
+            return CancelResult.ALREADY_CANCELLED;
+        }
+
+        auditService.record(companyId, AuditService.ENTITY_TRADE, fillId, "CANCELLED", actor,
+                "trade date " + tradeDate + ": " + fill.getSide() + " " + fill.getShares().toPlainString()
+                        + " " + fill.getSymbol() + ". Reason: " + reason);
+        log.info("Fill cancelled: company={} fillId={} tradeDate={} by {}", companyId, fillId, tradeDate, actor);
+        return CancelResult.CANCELLED;
     }
 
 }

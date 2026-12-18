@@ -21,7 +21,7 @@ export function glossary(p: Precision) {
     },
     t1: {
       term: 'T+1',
-      text: 'Trades settle one business day after they happen. Trades on Friday settle on Monday; weekends and holidays are skipped.',
+      text: 'Trades settle on the next day banks settle. Trades on Friday settle on Monday; weekends and holidays are skipped, and so are bank holidays such as Columbus Day, when the market trades but nothing settles.',
     },
     tradeDate: {
       term: 'Trade date',

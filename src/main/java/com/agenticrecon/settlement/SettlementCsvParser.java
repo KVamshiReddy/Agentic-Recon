@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  * chosen by a person (possibly on an AI's suggestion). However the mapping was
  * found, the values are always checked here, the same way.
  *
- * Quantities must be non-negative with no more decimal places than the
+ * Quantities may be negative (a net sold position) and must have no more decimal places than the
  * profile's settlementScale, the precision the counterparty settles at. Each
  * symbol may appear only once. If the file has a trade date column, every row
  * must be for the trade date the file is loaded for. Every problem in the file
@@ -203,9 +203,6 @@ public final class SettlementCsvParser {
             shares = new BigDecimal(quantity);
         } catch (NumberFormatException e) {
             return "'" + quantity + "' is not a number";
-        }
-        if (shares.signum() < 0) {
-            return "settled shares cannot be negative";
         }
         if (Decimals.decimalPlaces(shares) > settlementScale) {
             return quantity + " has more than " + settlementScale + " decimal places";

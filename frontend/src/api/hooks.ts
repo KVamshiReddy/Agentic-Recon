@@ -213,6 +213,26 @@ export function useSimulateTrades(options?: { quiet?: boolean }) {
   )
 }
 
+/** Cancel one fill: it stays listed, marked cancelled, and stops counting. */
+export function useCancelTrade() {
+  return useWrite(
+    (v: { fillId: string; tradeDate: string; reason: string }) =>
+      unwrap(
+        api.POST('/api/trades/{fillId}/cancel', {
+          params: { path: { fillId: v.fillId }, query: { tradeDate: v.tradeDate } },
+          body: { reason: v.reason },
+        }),
+      ),
+    {
+      success: (r) => {
+        if (r.result === 'ALREADY_CANCELLED') return `${r.fillId} was already cancelled`
+        if (r.rerunNeeded) return `${r.fillId} cancelled. This date was already reconciled: run it again to update its breaks.`
+        return `${r.fillId} cancelled`
+      },
+    },
+  )
+}
+
 export interface FaultCounts {
   missing: number
   phantom: number

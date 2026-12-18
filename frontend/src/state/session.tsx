@@ -4,19 +4,18 @@ import { useAuth } from './auth'
 import type { Settings } from '../api/client'
 import { nextBusinessDay, previousBusinessDay, whyNotBusinessDay } from '../lib/calendar'
 
-export type ThemePreference = 'system' | 'light' | 'dark'
-
 interface Session {
   /** The trade date every screen works on. Undefined until the calendar loads. */
   tradeDate: string | undefined
   currentTradeDate: string | undefined
+  /** Weekdays the exchange is closed: not trade dates. */
   holidays: string[]
+  /** Weekdays nothing settles: skipped when working out T+1. */
+  settlementHolidays: string[]
   setTradeDate: (iso: string) => string | null
   stepTradeDate: (direction: 1 | -1) => void
   /** The name the audit trail records for this person's actions: their username. */
   actor: string
-  theme: ThemePreference
-  setTheme: (t: ThemePreference) => void
   /** Engine settings (thresholds etc.), once loaded. */
   settings: Settings | undefined
 }
@@ -24,16 +23,11 @@ interface Session {
 const SessionContext = createContext<Session | null>(null)
 
 const TRADE_DATE_KEY = 'tradeDate'
-const THEME_KEY = 'theme'
-
-function applyTheme(pref: ThemePreference) {
-  const dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const calendar = useSettings()
   const holidays = useMemo(() => calendar.data?.holidays ?? [], [calendar.data])
+  const settlementHolidays = useMemo(() => calendar.data?.settlementHolidays ?? [], [calendar.data])
   const currentTradeDate = calendar.data?.currentTradeDate
 
   const [chosen, setChosen] = useState<string | null>(() => sessionStorage.getItem(TRADE_DATE_KEY))
@@ -72,36 +66,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     actor = auth.user.username
   }
 
-  const [theme, setThemeState] = useState<ThemePreference>(
-    () => (localStorage.getItem(THEME_KEY) as ThemePreference | null) ?? 'system',
-  )
-  const setTheme = useCallback((t: ThemePreference) => {
-    setThemeState(t)
-    localStorage.setItem(THEME_KEY, t)
-  }, [])
-
-  useEffect(() => {
-    applyTheme(theme)
-    if (theme !== 'system') return
-    const media = matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => applyTheme('system')
-    media.addEventListener('change', onChange)
-    return () => media.removeEventListener('change', onChange)
-  }, [theme])
-
   const value = useMemo<Session>(
     () => ({
       tradeDate,
       currentTradeDate,
       holidays,
+      settlementHolidays,
       setTradeDate,
       stepTradeDate,
       actor,
-      theme,
-      setTheme,
       settings: calendar.data,
     }),
-    [tradeDate, currentTradeDate, holidays, setTradeDate, stepTradeDate, actor, theme, setTheme, calendar.data],
+    [tradeDate, currentTradeDate, holidays, settlementHolidays, setTradeDate, stepTradeDate, actor, calendar.data],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

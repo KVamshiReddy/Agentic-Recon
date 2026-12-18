@@ -22,14 +22,14 @@ export function BreakPanel({ breakId, onClose }: { breakId: string | null; onClo
   return (
     <Dialog.Root open={!!breakId} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/30" />
+        <Dialog.Overlay className="fade-in fixed inset-0 z-40 bg-[color-mix(in_srgb,var(--ink)_28%,transparent)] backdrop-blur-[2px]" />
         <Dialog.Content
           className="sheet-in fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col border-l border-line bg-surface shadow-2xl focus:outline-none"
           aria-describedby={undefined}
         >
           <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
             <div className="min-w-0">
-              <Dialog.Title className="text-lg font-semibold">
+              <Dialog.Title className="display text-[28px] leading-tight font-[500]">
                 {brk.data ? `${brk.data.symbol} break` : 'Break'}
               </Dialog.Title>
               {breakId && <BreakIdLine breakId={breakId} />}
@@ -148,10 +148,10 @@ function AiTriage({ brk }: { brk: Break }) {
 
   if (!settings.data?.aiEnabled) return null
   return (
-    <div className="space-y-3 rounded-lg border border-line p-4">
+    <div className="space-y-3 rounded-md border border-dashed border-axis p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium">AI triage</div>
+          <div className="display-italic text-[17px]">AI triage</div>
           <p className="mt-0.5 text-xs text-ink-2">
             The AI checks this break’s fills, settlement and history, then writes a note with the likely cause and a next
             step. It may escalate the break, but never closes it. Sends this symbol’s figures and fills to the AI on
@@ -166,8 +166,16 @@ function AiTriage({ brk }: { brk: Break }) {
           {triage.isPending ? 'Looking into it…' : 'Ask AI to triage'}
         </Button>
       </div>
+      {triage.isPending && (
+        <div className="fade-in space-y-1.5" role="status">
+          <div className="border-b border-line">
+            <div className="pen-line" />
+          </div>
+          <p className="display-italic text-sm text-ink-2">Reading the fills, the settlement and earlier breaks…</p>
+        </div>
+      )}
       {result && (
-        <dl className="space-y-2 rounded-md bg-wash px-3 py-2.5 text-sm">
+        <dl className="rise space-y-2 rounded-r-md border-l-[3px] border-l-series-2 bg-wash px-3 py-2.5 text-sm">
           <TriageLine label="Likely cause">{result.likelyCause}</TriageLine>
           <TriageLine label="Evidence">{result.evidence}</TriageLine>
           <TriageLine label="Next step">{result.nextStep}</TriageLine>
@@ -259,12 +267,12 @@ function AuditTrail({ breakId }: { breakId: string }) {
   const audit = useAudit(breakId)
   return (
     <div>
-      <h3 className="mb-3 text-sm font-semibold">Audit trail</h3>
+      <h3 className="display mb-3 text-[17px] font-semibold">Audit trail</h3>
       {audit.isPending && <Spinner />}
       {audit.error && <ErrorBox error={audit.error} />}
       {audit.data && audit.data.length === 0 && <p className="text-sm text-ink-2">No entries yet.</p>}
       {audit.data && audit.data.length > 0 && (
-        <ol className="relative space-y-4 border-l border-line pl-5">
+        <ol className="stagger relative space-y-4 border-l border-dashed border-axis pl-5">
           {audit.data.map((e, i) => (
             <AuditItem key={i} entry={e} />
           ))}
@@ -277,7 +285,7 @@ function AuditTrail({ breakId }: { breakId: string }) {
 function AuditItem({ entry }: { entry: AuditEntry }) {
   return (
     <li className="relative">
-      <span className="absolute top-1.5 -left-[25px] size-2 rounded-full bg-axis ring-2 ring-surface" aria-hidden />
+      <span className="absolute top-1.5 -left-[25px] size-2 rounded-full bg-critical ring-2 ring-surface" aria-hidden />
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <span className="font-medium">{humanise(entry.action)}</span>
         <span className="text-ink-2">by {entry.actor}</span>
