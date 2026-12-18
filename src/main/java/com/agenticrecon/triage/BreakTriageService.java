@@ -10,12 +10,14 @@ import com.agenticrecon.breaks.BreakStatus;
 import com.agenticrecon.common.error.ApiException;
 import com.agenticrecon.common.error.ConflictException;
 import com.agenticrecon.common.error.ServiceUnavailableException;
+import com.agenticrecon.monitoring.ReconMetrics;
 import com.agenticrecon.profile.ProfileService;
 import com.agenticrecon.profile.ReconciliationProfile;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -54,9 +56,10 @@ public class BreakTriageService {
     private final AuditService auditService;
     private final ProfileService profileService;
     private final int maxBreaksPerRequest;
+    private final ReconMetrics metrics;
 
     public BreakTriageService(BreakTriager triager, BreakService breakService, BreakRepository breakRepository,
-                              AuditService auditService, ProfileService profileService,
+                              AuditService auditService, ProfileService profileService, ReconMetrics metrics,
                               @Value("${app.triage.max-breaks-per-request}") int maxBreaksPerRequest) {
         this.triager = triager;
         this.breakService = breakService;
@@ -64,6 +67,7 @@ public class BreakTriageService {
         this.auditService = auditService;
         this.profileService = profileService;
         this.maxBreaksPerRequest = maxBreaksPerRequest;
+        this.metrics = metrics;
     }
 
     public boolean enabled() {
@@ -81,7 +85,16 @@ public class BreakTriageService {
         BreakStatus before = b.getStatus();
         ReconciliationProfile profile = profileService.current(companyId);
 
-        TriageFinding finding = triager.investigate(b, profile);
+        long started = System.nanoTime();
+        TriageFinding finding;
+        try {
+            finding = triager.investigate(b, profile);
+        } catch (TriageFailedException e) {
+            metrics.recordTriage(companyId, ReconMetrics.TRIAGE_FAILED, Duration.ofNanos(System.nanoTime() - started));
+            throw e;
+        }
+        String outcome = finding.escalate() ? ReconMetrics.TRIAGE_ESCALATED : ReconMetrics.TRIAGE_NOTED;
+        metrics.recordTriage(companyId, outcome, Duration.ofNanos(System.nanoTime() - started));
 
         String escalationNote = null;
         if (finding.escalate()) {

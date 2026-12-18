@@ -29,6 +29,15 @@ public interface BreakRepository extends JpaRepository<Break, Long>, JpaSpecific
                                         @Param("tradeDate") LocalDate tradeDate,
                                         @Param("statuses") Collection<BreakStatus> statuses);
 
+    /** Across every company: for the monitoring gauges. */
+    @Query("SELECT new com.agenticrecon.breaks.CompanyCategoryCount(b.companyId, b.category, COUNT(b)) "
+            + "FROM Break b WHERE b.status IN :statuses GROUP BY b.companyId, b.category")
+    List<CompanyCategoryCount> countByCompanyAndCategory(@Param("statuses") Collection<BreakStatus> statuses);
+
+    /** Across every company: breaks in these statuses from before a trade date, oldest first. */
+    List<Break> findByStatusInAndTradeDateBeforeOrderByCompanyIdAscTradeDateAscIdAsc(
+            Collection<BreakStatus> statuses, LocalDate tradeDate);
+
     long countByCompanyIdAndStatusIn(Long companyId, Collection<BreakStatus> statuses);
 
     /** A trade date's breaks in the given statuses, oldest first. */

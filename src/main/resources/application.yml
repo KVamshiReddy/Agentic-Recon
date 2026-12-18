@@ -2,6 +2,13 @@ spring:
   application:
     name: agentic-recon
 
+  # Settings can also come from a file named .env in the folder the app is
+  # started from (see .env.example): KEY=value lines, such as DB_PASSWORD=...
+  # Real environment variables win over the file. ENV_FILE points at another
+  # file; the tests point it at one that doesn't exist.
+  config:
+    import: optional:file:${ENV_FILE:.env}[.properties]
+
   # PostgreSQL. The password comes from the DB_PASSWORD environment variable
   # and is never stored in this file. Host, port, database and user can be
   # changed the same way (DB_URL, DB_USERNAME).
@@ -45,6 +52,14 @@ spring:
         # Its own variable, so an AWS_REGION set for other tools can't move it
         # to a region that doesn't offer the model.
         region: ${BEDROCK_REGION:us-east-1}
+        # Left empty, the AWS SDK finds credentials itself: an IAM role on AWS
+        # (EC2, ECS, App Runner, EKS), the AWS_PROFILE named profile, or
+        # ~/.aws/credentials. Set them only where there is no role, best from
+        # a secret store or the .env file, never in this file.
+        access-key: ${AWS_ACCESS_KEY_ID:}
+        secret-key: ${AWS_SECRET_ACCESS_KEY:}
+        # Only for temporary credentials (AWS SSO, assumed roles).
+        session-token: ${AWS_SESSION_TOKEN:}
         # One call; give up rather than keep someone waiting on the upload page.
         timeout: 30s
       converse:
@@ -92,6 +107,17 @@ app:
     max-breaks-per-request: ${TRIAGE_MAX_BREAKS:10}
     # Rounds of tool calls the AI may make for one break before it is stopped.
     max-tool-rounds: 6
+  # Regular check over every company: reports failed runs and ageing breaks
+  # (to the log, and to any other AlertNotifier) and keeps the recon.breaks.*
+  # gauges current. See monitoring/OperationsMonitor.
+  monitoring:
+    scheduled-checks: ${MONITORING_CHECKS:true}
+    initial-delay: 30s
+    check-interval: ${MONITORING_INTERVAL:1m}
+    # An open break is ageing once its trade date is more than this many
+    # business days before today.
+    ageing-business-days: ${BREAK_AGEING_DAYS:2}
+    max-detail-lines: 20
 
 springdoc:
   # OpenAPI 3.0 so nullable fields are published as "nullable: true", which the
@@ -108,17 +134,43 @@ security:
     password: ${ADMIN_PASSWORD:}
 
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
   # Listen on this machine only. Everything needs a sign-in or an API key, but
   # passwords and keys must only travel over HTTPS: put the app behind an HTTPS
-  # proxy before changing this to 0.0.0.0.
-  address: 127.0.0.1
+  # proxy before changing this to 0.0.0.0 (SERVER_ADDRESS).
+  address: ${SERVER_ADDRESS:127.0.0.1}
   servlet:
     session:
       # Signed out after this long without a request.
       timeout: 8h
       cookie:
         same-site: lax
+
+# Health checks and metrics (Spring Boot Actuator), on their own port so they
+# are never served next to the app. The metrics name every company, so keep
+# this port inside your network: a load balancer's health check and a
+# Prometheus scraper reach it, people and agents don't.
+#   http://127.0.0.1:8081/actuator/health            UP or DOWN (database, disk)
+#   http://127.0.0.1:8081/actuator/health/liveness   for container restarts
+#   http://127.0.0.1:8081/actuator/health/readiness  for sending traffic
+#   http://127.0.0.1:8081/actuator/prometheus        every metric, Prometheus format
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+    # In a container, set MANAGEMENT_ADDRESS=0.0.0.0 and don't publish the port.
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus, metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  metrics:
+    tags:
+      application: agentic-recon
 
 # Precision (decimal places on each side), rounding and the break thresholds
 # are not set here: they live in the reconciliation profile in the database.

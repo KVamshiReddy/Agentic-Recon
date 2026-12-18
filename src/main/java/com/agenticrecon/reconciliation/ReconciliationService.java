@@ -4,6 +4,7 @@ import com.agenticrecon.breaks.AutoResolutionResult;
 import com.agenticrecon.breaks.BreakService;
 import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.common.error.ConflictException;
+import com.agenticrecon.monitoring.ReconMetrics;
 import com.agenticrecon.profile.ProfileService;
 import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.settlement.SettlementRecordRepository;
@@ -11,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,6 +39,7 @@ public class ReconciliationService {
     private final SettlementRecordRepository settlementRecordRepository;
     private final TradingCalendar calendar;
     private final ProfileService profileService;
+    private final ReconMetrics metrics;
 
     /** "companyId:tradeDate" of each run in progress. */
     private final Set<String> inProgress = ConcurrentHashMap.newKeySet();
@@ -59,13 +62,20 @@ public class ReconciliationService {
             // profile is changed while it is running.
             ReconciliationProfile profile = profileService.current(companyId);
             ReconciliationRun run = runService.start(tradeDate, settlementDate, profile);
+            long started = System.nanoTime();
+            ReconciliationOutcome outcome;
+            ReconciliationRun completed;
             try {
-                ReconciliationOutcome outcome = worker.reconcile(run.getRunId(), tradeDate, profile);
-                return runService.complete(run.getRunId(), outcome);
+                outcome = worker.reconcile(run.getRunId(), tradeDate, profile);
+                completed = runService.complete(run.getRunId(), outcome);
             } catch (RuntimeException e) {
                 runService.fail(run.getRunId(), e.getClass().getSimpleName() + ": " + e.getMessage());
+                metrics.recordRun(companyId, ReconMetrics.RUN_FAILED, Duration.ofNanos(System.nanoTime() - started));
                 throw e;
             }
+            metrics.recordRun(companyId, ReconMetrics.RUN_COMPLETED, Duration.ofNanos(System.nanoTime() - started));
+            metrics.recordBreaksDetected(companyId, outcome);
+            return completed;
         } finally {
             inProgress.remove(lockKey);
         }

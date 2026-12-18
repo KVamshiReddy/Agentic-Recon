@@ -2,7 +2,7 @@
 
 A reconciliation engine for fractional-share trading. It compares an 8-decimal internal ledger against a 2-decimal T+1 settlement file, sorts every discrepancy by severity, resolves the provably harmless ones, and leaves an audit trail for the rest. It is the base layer for an agentic resolution stack.
 
-**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring AI (Amazon Bedrock) · Spring for Apache Kafka · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
+**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring AI (Amazon Bedrock) · Spring for Apache Kafka · Spring Boot Actuator + Micrometer (Prometheus) · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
 **Frontend:** React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS · types generated from the OpenAPI spec
 
 Needs **Java 21** and **PostgreSQL** to run, and **Docker** for the tests and Kafka. No Node or Maven install is needed. Optional: AI through **Amazon Bedrock** (Qwen3 Coder Next by default) that suggests settlement file columns and triages breaks, and trade fills from **Kafka**, both off by default. Step-by-step start: [Getting started](#getting-started).
@@ -82,7 +82,9 @@ These last until the terminal is closed. To keep them, set them for your Windows
 
 Without `ADMIN_PASSWORD`, the first start generates a random admin password and prints it once in the log, in a box starting `No users existed, so a platform admin was created`.
 
-**Running from an IDE** (IntelliJ, VS Code): the IDE doesn't see variables set in a terminal. Put the same variables in the run configuration's *Environment variables*.
+**Or keep them in a `.env` file** (works from a terminal and from an IDE): copy `.env.example` to `.env` in the project folder and fill in the lines you need, such as `DB_PASSWORD=choose-a-password`. The file is git-ignored. Real environment variables win over it. See [Settings in a .env file](#settings-in-a-env-file).
+
+**Running from an IDE** (IntelliJ, VS Code): the IDE doesn't see variables set in a terminal. Use the `.env` file, or put the same variables in the run configuration's *Environment variables*.
 
 ### 5. Start the app
 
@@ -106,6 +108,7 @@ To see it work, open the **Guided tour**: it records trades, loads a settlement 
 |---|---|
 | App | http://localhost:8080 |
 | Swagger UI | http://localhost:8080/swagger-ui.html |
+| Health and metrics | http://localhost:8081/actuator/health · http://localhost:8081/actuator/prometheus (see [Monitoring](#monitoring)) |
 | Database | pgAdmin → database `agentic_recon` |
 
 ### 7. Optional: AI and Kafka
@@ -430,7 +433,7 @@ To turn it on:
 
 1. Check that your AWS account can use the model in its region (AWS turns models on at their first call; some need their terms accepted once, by an admin, in the Bedrock playground):
    `aws bedrock get-foundation-model-availability --region us-east-1 --model-id qwen.qwen3-coder-next` should show every status as `AVAILABLE` or `AUTHORIZED`.
-2. Create an IAM user or role allowed only `bedrock:InvokeModel` (the Converse API uses it) on that model and its inference profile. Give the app its credentials the usual AWS way: `aws configure --profile ...` plus `AWS_PROFILE`, or `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. Never put them in `application.yml`.
+2. Create an IAM user or role allowed only `bedrock:InvokeModel` (the Converse API uses it) on that model and its inference profile. Give the app its credentials the usual AWS way: `aws configure --profile ...` plus `AWS_PROFILE`, or `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. Never put them in `application.yml`. On a server, see [AWS credentials when the app is deployed](#aws-credentials-when-the-app-is-deployed).
 3. Set the environment variables and start the app:
 
 | Variable | Default | Meaning |
@@ -514,6 +517,75 @@ A message is never dropped silently. The dead-letter copy keeps the original tex
 
 The partition count, replicas and retry timing are under `app.kafka` in `application.yml`. A new consumer group starts from the oldest message (`auto-offset-reset: earliest`), so fills sent before the app first connected are not missed.
 
+### Monitoring
+
+Health checks and metrics come from Spring Boot Actuator on a **port of their own**, `8081` (`MANAGEMENT_PORT`), never on the app's port. They need no sign-in, so keep that port inside your network: a load balancer and a Prometheus scraper reach it, people and agents don't. The app refuses to start if both ports are the same, because the metrics name every company.
+
+| URL (on port 8081) | What |
+|---|---|
+| `/actuator/health` | `UP` or `DOWN`, with the database and disk |
+| `/actuator/health/liveness`, `/actuator/health/readiness` | for container platforms (restart / send traffic) |
+| `/actuator/prometheus` | every metric, in Prometheus format: the app's own below, plus JVM, HTTP, database pool and Kafka |
+
+**The app's own metrics** (Prometheus names; every one is tagged `company` with the company code):
+
+| Metric | Kind | What |
+|---|---|---|
+| `recon_runs_seconds_count`, `_sum`, `_max` | timer, tag `outcome` = completed / failed | reconciliation runs and how long they took |
+| `recon_breaks_detected_total` | counter, tag `kind` = rounding / tolerance / critical / missing | breaks found by completed runs |
+| `recon_breaks_auto_resolved_total` | counter | ROUNDING breaks the engine resolved |
+| `recon_triage_seconds_count`, ... | timer, tag `outcome` = noted / escalated / failed | AI triage of one break |
+| `recon_breaks_open` | gauge, tag `category` | breaks open right now |
+| `recon_breaks_ageing` | gauge | open breaks past the ageing limit |
+| `recon_monitor_last_check` | gauge | when the operations check last ran (epoch seconds) |
+
+**The operations check** runs every minute (`MONITORING_INTERVAL`) over every company. It refreshes the gauges and raises an alert for:
+
+- each run that ended **FAILED** since the last check, including runs cut off by a restart;
+- breaks still **open more than 2 business days** (`BREAK_AGEING_DAYS`) after their trade date. Each break is reported once, when it starts ageing, not at every check (after a restart, once more).
+
+Alerts are written to the log as warnings, starting `ALERT RUN_FAILED [ACME]` or `ALERT BREAKS_AGEING [ACME]`. Each alert goes to every `AlertNotifier` bean (`monitoring/AlertNotifier.java`), so Slack or e-mail is one more class. `MONITORING_CHECKS=false` stops the check; the counters still count.
+
+Prometheus alert rules to start from:
+
+```yaml
+- alert: ReconRunFailed
+  expr: increase(recon_runs_seconds_count{outcome="failed"}[15m]) > 0
+- alert: ReconBreaksAgeing
+  expr: recon_breaks_ageing > 0
+  for: 1h
+- alert: ReconCheckStopped
+  expr: time() - recon_monitor_last_check > 600
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MANAGEMENT_PORT` | `8081` | port for health and metrics; must differ from the app's |
+| `MANAGEMENT_ADDRESS` | `127.0.0.1` | `0.0.0.0` in a container (and don't publish the port outside) |
+| `MONITORING_CHECKS` | `true` | `false` stops the regular check |
+| `MONITORING_INTERVAL` | `1m` | time between checks |
+| `BREAK_AGEING_DAYS` | `2` | business days after its trade date before an open break is ageing |
+
+### Settings in a .env file
+
+Every variable in this README can also go in a file named `.env` in the folder the app is started from (the project folder, or next to the jar). `.env.example` lists them all with notes; copy it to `.env` and fill in what you need. `.env` is git-ignored.
+
+- One `KEY=value` per line, no quotes. Write backslashes twice (`C:\\data`) or use forward slashes.
+- Real environment variables win over the file, so a server's secret store can override any line.
+- `ENV_FILE=/path/to/file` (as a real environment variable) reads another file. The tests never read `.env`.
+- `AWS_PROFILE` is the exception: the AWS SDK reads it only from a real environment variable.
+
+### AWS credentials when the app is deployed
+
+The credentials belong to whoever runs the server, not to the people who sign in: the companies and their users never see or enter AWS keys. All AI calls go through the server's one AWS account. In order of preference:
+
+1. **On AWS** (EC2, ECS/Fargate, App Runner, EKS): give the server an **IAM role** allowed only `bedrock:InvokeModel` on the model (an instance profile, ECS task role, App Runner instance role, or EKS pod identity). Set no keys at all: the AWS SDK picks up the role by itself, and its credentials rotate automatically.
+2. **Outside AWS:** create an IAM user allowed only `bedrock:InvokeModel` on the model, and give the app its keys as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, from the platform's secret store (Kubernetes Secret, Docker secret, systemd `EnvironmentFile` readable only by the service user) or the `.env` file next to the jar. Rotate the keys, and never bake them into an image.
+3. **Temporary credentials** (AWS SSO, an assumed role): also set `AWS_SESSION_TOKEN`.
+4. **On your own computer:** `aws configure` once, and the app uses the default profile. Nothing goes in `.env`.
+
+Whichever you choose, set a monthly budget alarm in AWS Billing, and keep `BEDROCK_REGION` where the model is available.
+
 ---
 
 ## Roadmap
@@ -521,7 +593,7 @@ The partition count, replicas and retry timing are under `app.kafka` in `applica
 These are deliberately left to build by hand, as learning projects. The code has seams ready for each.
 
 - **Resilience:** retry and circuit breaking around REST ledger writes and runs (the Kafka path already retries and has a dead-letter topic).
-- **Monitoring:** run and break metrics (Micrometer/Actuator), dashboards, alerting on `FAILED` runs and ageing breaks.
+- **Monitoring, next steps:** a Grafana dashboard, the ageing limit per company in the profile, and alerts delivered beyond the log (see Notifications). Metrics, health checks and the operations check are built: see [Monitoring](#monitoring).
 - **Notifications:** post escalations, including the AI triage's, to Slack or e-mail.
 - **Automatic triage:** an optional setting to triage new serious breaks after each run, once the cost and the data sent are acceptable for a company.
 - **Frontend:** an operations view over open breaks.
@@ -548,6 +620,8 @@ src/main/java/com/agenticrecon/
 │   └── kafka/       TradeFillListener (fills from Kafka), TradeFillMessage, KafkaIngestConfig
 │                    (topics, retries, dead-letter topic)
 ├── ledger/          TradeEvent, TradeRecord, LedgerService, TradeRecordRepository
+├── monitoring/      ReconMetrics (counters, timers), OperationsMonitor (the regular check,
+│                    gauges, alerts), AlertNotifier (where alerts go), MonitoringConfig
 ├── overview/        OverviewController (/api/overview, /api/settings)
 ├── profile/         ReconciliationProfile (precision, rounding, thresholds), ProfileService,
 │                    ProfileController (/api/profile), request/response types
