@@ -238,6 +238,12 @@ ReconciliationWorker  ──► ONE transaction: all or nothing
 audit_log ──► one row per state change: what, who, why
 ```
 
+### Buys, sells and cancelled fills
+
+A fill's `shares` is always a positive quantity; its `side` (`BUY` or `SELL`, default `BUY`) says which way it moved the position. A day's ledger position per symbol is **buys minus sells**, so it can be negative, and so can the settled quantity. Buys and sells that net to exactly zero, with nothing settled, are not a break.
+
+A fill booked by mistake is **cancelled**, never deleted: `POST /api/trades/{fillId}/cancel?tradeDate=` with a `reason` (operators and admins; agents can't). It stays on the Trades page, struck through, with who cancelled it, when and why, and the audit trail records it. From then on it no longer counts. Cancelling twice changes nothing. To **correct** a fill, cancel it and record the right one under a new fill id. If the date was already reconciled, the answer says `rerunNeeded: true`: its breaks still reflect the old fills until the date is run again.
+
 ### Break lifecycle
 
 ```
@@ -311,9 +317,10 @@ All list endpoints are paged: `?page=0&size=50&sort=field,desc` (max size 200). 
 
 **Trades**
 ```
-POST /api/trades                                  body: fillId, userId, symbol, shares, price, notional, tradeDate
+POST /api/trades                                  body: fillId, userId, symbol, side, shares, price, notional, tradeDate
+POST /api/trades/{fillId}/cancel?tradeDate=       body: reason. Cancel a fill (it stays listed, no longer counts)
                                                   201 RECORDED · 200 DUPLICATE
-POST /api/trades/simulate?count=1..10000&tradeDate=
+POST /api/trades/simulate?count=1..10000&tradeDate=&sellPercent=0..100   (default 20)
 GET  /api/trades?tradeDate=&symbol=
 ```
 
@@ -376,7 +383,7 @@ AAPL,12.34
 MSFT,0.50
 ```
 
-The header is required. Columns may be in any order, other columns are ignored, and quoted fields (`"Apple, Inc."`) are fine. Quantities must be non-negative with no more decimal places than the profile's `settlementScale` (2 by default), and each symbol may appear only once. Every bad line is reported at once, with its line number.
+The header is required. Columns may be in any order, other columns are ignored, and quoted fields (`"Apple, Inc."`) are fine. Quantities are net: negative when more was sold than bought that day. They may have no more decimal places than the profile's `settlementScale` (2 by default), and each symbol may appear only once. Every bad line is reported at once, with its line number.
 
 **Which column is which** is decided before anything is read, in this order:
 
@@ -495,7 +502,11 @@ DEFAULT:fill_1|{"companyCode":"DEFAULT","fillId":"fill_1","userId":"user_1","sym
 
 The fill then shows on the **Trades** page for its trade date (change `2026-12-17` to a business day you are looking at).
 
-**Message format:** JSON with `companyCode, fillId, userId, symbol, shares, price, notional, tradeDate`. A message has no sign-in, so it names its company by code. Send the numbers as **strings**, because some producers turn JSON numbers into doubles and lose decimal places. Plain numbers are accepted too. Use `companyCode:fillId` as the key.
+**Message format:** JSON with `companyCode, fillId, userId, symbol, side, shares, price, notional, tradeDate`. `side` is `BUY` or `SELL` (left out: `BUY`).
+
+**Cancelling a fill:** send `{"type":"CANCEL","companyCode":"DEFAULT","fillId":"fill_1","tradeDate":"2026-12-17","reason":"Busted by the venue"}` with the same key as the fill, so it arrives after it. The audit trail records the actor `kafka`. A repeated cancel changes nothing; a cancel for a fill that isn't there goes to the dead-letter topic.
+
+ A message has no sign-in, so it names its company by code. Send the numbers as **strings**, because some producers turn JSON numbers into doubles and lose decimal places. Plain numbers are accepted too. Use `companyCode:fillId` as the key.
 
 **When a fill can't be recorded:**
 
@@ -597,6 +608,7 @@ These are deliberately left to build by hand, as learning projects. The code has
 - **Notifications:** post escalations, including the AI triage's, to Slack or e-mail.
 - **Automatic triage:** an optional setting to triage new serious breaks after each run, once the cost and the data sent are acceptable for a company.
 - **Frontend:** an operations view over open breaks.
+- **Positions carried over from day to day:** compare against clearing-house holdings files, not just one day's activity. Plan: [`docs/POSITIONS-PLAN.md`](docs/POSITIONS-PLAN.md).
 - **PostgreSQL partitioning:** range-partition `trade_records` by `trade_date` once volumes grow.
 - **Sign-in hardening:** lock out or slow down repeated wrong passwords, sign-in through an external provider (OIDC), and shared sessions for more than one app instance. See [`frontend/AUTH.md`](frontend/AUTH.md).
 

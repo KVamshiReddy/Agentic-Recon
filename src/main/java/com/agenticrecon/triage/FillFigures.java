@@ -17,7 +17,10 @@ import java.util.Map;
  *   (what the clearing house settles if it rounds the position);
  * - the total if each fill is rounded on its own first (some clearing houses
  *   do this, and the difference adds up over many fills);
- * - fills that look like duplicates: the same shares at the same price.
+ * - fills that look like duplicates: the same side, shares and price.
+ *
+ * Sells count as minus, buys as plus. Cancelled fills are left out: they no
+ * longer count towards the position.
  */
 public record FillFigures(
         BigDecimal ledgerTotal,
@@ -32,10 +35,13 @@ public record FillFigures(
         Map<String, List<String>> fillIdsByShape = new HashMap<>();
 
         for (TradeRecord fill : fills) {
-            total = total.add(fill.getShares());
-            eachRounded = eachRounded.add(fill.getShares().setScale(settlementScale, rounding));
+            if (fill.isCancelled()) {
+                continue;
+            }
+            total = total.add(fill.signedShares());
+            eachRounded = eachRounded.add(fill.signedShares().setScale(settlementScale, rounding));
 
-            String shape = fill.getShares().stripTrailingZeros().toPlainString() + "@"
+            String shape = fill.getSide() + " " + fill.getShares().stripTrailingZeros().toPlainString() + "@"
                     + fill.getPrice().stripTrailingZeros().toPlainString();
             List<String> ids = fillIdsByShape.get(shape);
             if (ids == null) {

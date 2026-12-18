@@ -1,10 +1,12 @@
 package com.agenticrecon.triage;
 
 import com.agenticrecon.ledger.TradeRecord;
+import com.agenticrecon.ledger.TradeSide;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +35,23 @@ class FillFiguresTest {
         FillFigures figures = FillFigures.of(fills, 2, RoundingMode.HALF_UP);
 
         assertThat(figures.possibleDuplicateFillIds()).containsExactly("f1", "f2");
+    }
+
+    @Test
+    void sellsSubtractAndCancelledFillsDontCount() {
+        TradeRecord sell = TradeRecord.builder().fillId("s1").userId("user_1").symbol("AAPL").side(TradeSide.SELL)
+                .shares(new BigDecimal("0.40000000")).price(new BigDecimal("100")).notional(BigDecimal.ONE).build();
+        TradeRecord cancelled = TradeRecord.builder().fillId("c1").userId("user_1").symbol("AAPL")
+                .shares(new BigDecimal("5.00000000")).price(new BigDecimal("100")).notional(BigDecimal.ONE)
+                .cancelledAt(LocalDateTime.of(2026, 12, 18, 10, 0)).build();
+        // A buy and a sell of the same size at the same price are not duplicates.
+        List<TradeRecord> fills = List.of(fill("b1", "1.00000000", "100"), fill("b2", "0.40000000", "100"), sell,
+                cancelled);
+
+        FillFigures figures = FillFigures.of(fills, 2, RoundingMode.HALF_UP);
+
+        assertThat(figures.ledgerTotal()).isEqualByComparingTo("1.00");
+        assertThat(figures.possibleDuplicateFillIds()).isEmpty();
     }
 
     @Test

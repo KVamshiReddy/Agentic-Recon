@@ -73,13 +73,13 @@ public class PositionController {
             BigDecimal internal = ledger.get(symbol);
             BigDecimal settlement = settled.get(symbol);
             BigDecimal difference = classifier.difference(internal, settlement, profile);
-            boolean matched = internal != null && settlement != null && difference.signum() == 0;
-
             BreakCategory category = null;
             Optional<BreakClassifier.Classification> classification = classifier.classify(internal, settlement, profile);
             if (classification.isPresent()) {
                 category = classification.get().category();
             }
+            // Matched also covers buys and sells netting to zero with nothing settled.
+            boolean matched = classification.isEmpty();
 
             result.add(new PositionView(
                     symbol,

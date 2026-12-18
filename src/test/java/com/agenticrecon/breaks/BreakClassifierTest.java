@@ -89,9 +89,27 @@ class BreakClassifierTest {
     }
 
     @Test
-    void neverReturnsEmptyForAMissingSide() {
-        Optional<Classification> zeroSettlement = classifier.classify(null, new BigDecimal("0.00"), profile);
-        assertThat(zeroSettlement).isPresent();
+    void zeroAgainstNothingIsNotABreak() {
+        // Buys and sells that net to nothing leave nothing to settle.
+        assertThat(classifier.classify(new BigDecimal("0E-8"), null, profile)).isEmpty();
+        // A settled zero has nothing to match in the ledger.
+        assertThat(classifier.classify(null, new BigDecimal("0.00"), profile)).isEmpty();
+    }
+
+    @Test
+    void aMissingSideWithAQuantityIsStillABreak() {
+        Optional<Classification> settledOnly = classifier.classify(null, new BigDecimal("0.01"), profile);
+        assertThat(settledOnly.orElseThrow().category()).isEqualTo(BreakCategory.MISSING_INTERNAL);
+        Optional<Classification> soldOnly = classifier.classify(new BigDecimal("-0.50000000"), null, profile);
+        assertThat(soldOnly.orElseThrow().category()).isEqualTo(BreakCategory.MISSING_SETTLEMENT);
+    }
+
+    @Test
+    void netSoldPositionsCompareLikeAnyOther() {
+        Classification c = classifier.classify(new BigDecimal("-0.26392188"), new BigDecimal("-0.26"), profile)
+                .orElseThrow();
+        assertThat(c.category()).isEqualTo(BreakCategory.ROUNDING);
+        assertThat(c.difference()).isEqualByComparingTo("-0.00392188");
     }
 
     @Test

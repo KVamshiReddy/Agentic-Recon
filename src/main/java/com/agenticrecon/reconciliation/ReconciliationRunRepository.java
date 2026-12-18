@@ -27,6 +27,8 @@ public interface ReconciliationRunRepository extends JpaRepository<Reconciliatio
     List<ReconciliationRun> findByStatusAndCompletedAtGreaterThanAndCompletedAtLessThanEqualOrderByIdAsc(
             RunStatus status, LocalDateTime from, LocalDateTime to);
 
+    boolean existsByCompanyIdAndTradeDateAndStatus(Long companyId, LocalDate tradeDate, RunStatus status);
+
     Optional<ReconciliationRun> findFirstByCompanyIdAndTradeDateOrderByIdDesc(Long companyId, LocalDate tradeDate);
 
 }

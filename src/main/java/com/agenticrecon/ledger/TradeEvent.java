@@ -16,6 +16,7 @@ public record TradeEvent(
         String fillId,
         String userId,
         String symbol,
+        TradeSide side,
         BigDecimal shares,
         BigDecimal price,
         BigDecimal notional,

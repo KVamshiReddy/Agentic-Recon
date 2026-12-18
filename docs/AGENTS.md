@@ -50,6 +50,7 @@ curl -H "Authorization: Bearer $RECON_API_KEY" "http://localhost:8080/api/breaks
 | Escalate a break: `POST /api/breaks/{id}/escalate` | ✓ | ✓ |
 | Close a break: `POST /api/breaks/{id}/close` | ✗ `403` | ✓ |
 | Record trades, load settlement, run reconciliation | ✗ `403` | ✓ |
+| Cancel a fill: `POST /api/trades/{fillId}/cancel` | ✗ `403` | ✓ |
 | Change the profile, manage people or keys | ✗ | ✗ |
 
 **AGENT is the default for agents.** It can investigate and recommend, but a
@@ -64,7 +65,8 @@ feeds (trades, settlement files, scheduled runs), not for reasoning agents.
 3. for each break:
    GET  /api/breaks/{id}                     figures, category, status
    GET  /api/breaks/{id}/audit               what happened to it so far (skip if you already noted it)
-   GET  /api/trades?tradeDate=…&symbol=…     the fills behind the ledger position
+   GET  /api/trades?tradeDate=…&symbol=…     the fills behind the ledger position: side BUY adds,
+                                             SELL subtracts, cancelled: true no longer counts
    GET  /api/positions?tradeDate=…           ledger vs settlement for the day
    POST /api/breaks/{id}/notes               {"note": "what you found, with the figures"}
    POST /api/breaks/{id}/review | /escalate  {"note": "why"}   when it should move

@@ -63,11 +63,13 @@ public class TriageTools {
 
     // ------------------------------------------------------------------ tools
 
-    public record Fill(String fillId, String shares, String price, String notional, LocalDateTime recordedAt) {
+    public record Fill(String fillId, String side, String shares, String price, String notional,
+                       LocalDateTime recordedAt, boolean cancelled, String cancelReason) {
     }
 
     public record LedgerFills(
             int fillCount,
+            int cancelledFillCount,
             String ledgerTotal,
             String ledgerTotalRoundedOnceToSettlementPrecision,
             String totalIfEachFillIsRoundedSeparately,
@@ -82,7 +84,8 @@ public class TriageTools {
     @Tool(description = "The ledger fills (our own trade records) behind this break's symbol on its trade date, "
             + "with totals worked out for you: the ledger total, that total rounded once to the clearing "
             + "house's precision, the total if each fill is rounded separately first, whether the settled "
-            + "shares equal either of those, and fills that look like duplicates (same shares at the same price).")
+            + "shares equal either of those, and fills that look like duplicates (same side, shares and price). "
+            + "Sells count as minus. Cancelled fills are listed but left out of every total.")
     public LedgerFills ledgerFills() {
         Page<TradeRecord> page = tradeRecordRepository.findByCompanyIdAndTradeDateAndSymbol(
                 brk.getCompanyId(), brk.getTradeDate(), brk.getSymbol(),
@@ -91,12 +94,17 @@ public class TriageTools {
         FillFigures figures = FillFigures.of(fills, profile.getSettlementScale(), profile.getSettlementRounding());
 
         List<Fill> listed = new ArrayList<>();
+        int cancelled = 0;
         for (TradeRecord fill : fills) {
-            if (listed.size() >= MAX_FILLS_LISTED) {
-                break;
+            if (fill.isCancelled()) {
+                cancelled++;
             }
-            listed.add(new Fill(fill.getFillId(), ledger(fill.getShares()), plain(fill.getPrice()),
-                    plain(fill.getNotional()), fill.getCreatedAt()));
+            if (listed.size() >= MAX_FILLS_LISTED) {
+                continue;
+            }
+            listed.add(new Fill(fill.getFillId(), fill.getSide().name(), ledger(fill.getShares()),
+                    plain(fill.getPrice()), plain(fill.getNotional()), fill.getCreatedAt(), fill.isCancelled(),
+                    fill.getCancelReason()));
         }
 
         BigDecimal settledShares = brk.getSettlementPosition();
@@ -106,7 +114,8 @@ public class TriageTools {
                 && settledShares.compareTo(figures.totalIfEachFillRounded()) == 0;
 
         return new LedgerFills(
-                fills.size(),
+                fills.size() - cancelled,
+                cancelled,
                 ledger(figures.ledgerTotal()),
                 settled(figures.totalRoundedOnce()),
                 settled(figures.totalIfEachFillRounded()),

@@ -6,6 +6,7 @@ import com.agenticrecon.common.error.BadRequestException;
 import com.agenticrecon.common.error.NotFoundException;
 import com.agenticrecon.ingest.TradeRequest;
 import com.agenticrecon.ledger.LedgerService;
+import com.agenticrecon.ledger.LedgerService.CancelResult;
 import com.agenticrecon.ledger.LedgerService.RecordResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -43,20 +44,22 @@ public class TradeFillListener {
     private final CompanyRepository companyRepository;
     private final LedgerService ledgerService;
 
+    /** Actor recorded in the audit trail for a cancel that came from Kafka. */
+    static final String ACTOR = "kafka";
+
     @KafkaListener(topics = "${app.kafka.topics.fills}")
     public void onMessage(ConsumerRecord<String, String> record) throws JsonProcessingException {
-        RecordResult result = handle(record.value());
-        if (result == RecordResult.RECORDED) {
-            log.debug("Fill from Kafka recorded: partition={} offset={} key={}",
-                    record.partition(), record.offset(), record.key());
-        } else {
-            log.info("Fill from Kafka already in the ledger, skipped: partition={} offset={} key={}",
-                    record.partition(), record.offset(), record.key());
-        }
+        String outcome = handle(record.value());
+        log.debug("Kafka message handled ({}): partition={} offset={} key={}",
+                outcome, record.partition(), record.offset(), record.key());
     }
 
-    /** Parses, checks and records one message. */
-    RecordResult handle(String json) throws JsonProcessingException {
+    /**
+     * Parses, checks and records one message: a fill, or the cancel of one.
+     *
+     * @return what happened, for the log
+     */
+    String handle(String json) throws JsonProcessingException {
         if (json == null || json.isBlank()) {
             throw new BadRequestException("empty message");
         }
@@ -71,10 +74,44 @@ public class TradeFillListener {
             throw new NotFoundException("no company with code " + message.companyCode());
         }
 
+        Long companyId = company.get().getId();
+        if (message.isCancel()) {
+            return cancel(companyId, message);
+        }
+        if (message.type() != null && !TradeFillMessage.TYPE_FILL.equals(message.type())) {
+            throw new BadRequestException("type must be FILL or CANCEL, not " + message.type());
+        }
+
         TradeRequest request = message.toRequest();
         validate(request);
 
-        return ledgerService.record(request.toEvent(company.get().getId()));
+        RecordResult result = ledgerService.record(request.toEvent(companyId));
+        if (result == RecordResult.DUPLICATE) {
+            log.info("Fill from Kafka already in the ledger, skipped: fillId={}", message.fillId());
+        }
+        return result.name();
+    }
+
+    /** A cancel needs the fill id, its trade date and why. A redelivered cancel changes nothing. */
+    private String cancel(Long companyId, TradeFillMessage message) {
+        List<String> errors = new ArrayList<>();
+        if (message.fillId() == null || message.fillId().isBlank()) {
+            errors.add("fillId is missing");
+        }
+        if (message.tradeDate() == null) {
+            errors.add("tradeDate is missing");
+        }
+        if (message.reason() == null || message.reason().isBlank()) {
+            errors.add("reason is missing");
+        } else if (message.reason().length() > 1000) {
+            errors.add("reason is longer than 1000 characters");
+        }
+        if (!errors.isEmpty()) {
+            throw new BadRequestException("invalid cancel: " + String.join("; ", errors), errors);
+        }
+        CancelResult result = ledgerService.cancel(companyId, message.fillId(), message.tradeDate(),
+                message.reason().strip(), ACTOR);
+        return result.name();
     }
 
     /** The same Bean Validation rules as POST /api/trades. */
