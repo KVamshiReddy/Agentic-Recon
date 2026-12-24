@@ -17,6 +17,7 @@ import java.util.List;
  * @param settlementScale    decimal places the counterparty settles at
  * @param settlementRounding how the counterparty rounds down to settlementScale
  * @param aiEnabled          the AI features (column suggestions, break triage) are switched on
+ * @param apiDocsEnabled     the Swagger pages are served, so the UI may link to them
  */
 public record SettingsResponse(
         LocalDate currentTradeDate,
@@ -29,6 +30,7 @@ public record SettingsResponse(
         int ledgerScale,
         int settlementScale,
         RoundingMode settlementRounding,
-        boolean aiEnabled
+        boolean aiEnabled,
+        boolean apiDocsEnabled
 ) {
 }

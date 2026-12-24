@@ -7,6 +7,8 @@
 #
 # "down" keeps the database (the db-data volume) but throws the Kafka messages
 # away. "docker compose down -v" deletes the database too.
+#
+# On a public server, add compose.prod.yaml: see docs/DEPLOYMENT.md.
 services:
   db:
     image: postgres:16-alpine
@@ -56,13 +58,17 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+        # nginx looks the backend's address up once, at its start, so it must
+        # restart when Compose replaces the backend.
+        restart: true
 
   # A single broker (KRaft mode, no ZooKeeper). Used only with KAFKA_ENABLED=true.
   kafka:
     image: apache/kafka:3.9.1
     container_name: agentic-recon-kafka
     ports:
-      - "9092:9092"
+      # This machine only: the broker has no password.
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller

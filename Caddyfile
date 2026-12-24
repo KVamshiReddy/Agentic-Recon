@@ -1,0 +1,5 @@
+# HTTPS for a public server (compose.prod.yaml). Caddy gets and renews the
+# certificate for DOMAIN by itself.
+{$DOMAIN} {
+	reverse_proxy frontend:8080
+}

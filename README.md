@@ -58,6 +58,8 @@ Needs only Git and Docker Desktop, running.
 
 This database is separate from the one in step 3.
 
+**On a public server**, with HTTPS, backups and CI: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
 ### 1. Install the prerequisites
 
 | Tool | Needed for | Check |
@@ -208,7 +210,7 @@ Drop and recreate the `agentic_recon` database. For the Docker database: `docker
 | Tests fail with `Could not find a valid Docker environment` | Docker Desktop isn't running. |
 | Sign-in fails for `admin` | The admin is created only at the very first start, from the `ADMIN_PASSWORD` set then. Later changes to `ADMIN_PASSWORD` do nothing. Use the password from that first start, or start from empty. |
 
-The server listens on `127.0.0.1` only: passwords and API keys must only travel over HTTPS, so put an HTTPS proxy in front before opening it to a network.
+The server listens on `127.0.0.1` only: passwords and API keys must only travel over HTTPS, so put an HTTPS proxy in front before opening it to a network. `compose.prod.yaml` does that: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ### Walk the flow
 
@@ -658,7 +660,7 @@ These are deliberately left to build by hand, as learning projects. The code has
 - **Frontend:** an operations view over open breaks.
 - **Positions carried over from day to day:** compare against clearing-house holdings files, not just one day's activity. Plan: [`docs/POSITIONS-PLAN.md`](docs/POSITIONS-PLAN.md).
 - **PostgreSQL partitioning:** range-partition `trade_records` by `trade_date` once volumes grow.
-- **Sign-in hardening:** lock out or slow down repeated wrong passwords, sign-in through an external provider (OIDC), and shared sessions for more than one app instance. See [`frontend/AUTH.md`](frontend/AUTH.md).
+- **Sign-in hardening:** lock an account after repeated wrong passwords (nginx already limits attempts per address), sign-in through an external provider (OIDC), and shared sessions for more than one app instance. See [`frontend/AUTH.md`](frontend/AUTH.md).
 
 ---
 
@@ -735,10 +737,13 @@ frontend/
 └── src/lib/         decimal, precision, calendar and break-state helpers (with tests)
 
 docs/
+├── DEPLOYMENT.md     Docker, CI, deploying, backups and security
 ├── AGENTS.md         building an agent against the API: keys, roles, a triage loop
 └── POSITIONS-PLAN.md plan for positions carried over from day to day (not built)
 
 Dockerfile           the backend image (API only)
 compose.yaml         the whole app in Docker: database, backend, UI, Kafka
+compose.prod.yaml    extra settings for a public server; Caddyfile adds HTTPS
+.github/workflows/   CI: all tests and both image builds on every push
 .env.example         every setting, with notes; copy it to .env
 ```

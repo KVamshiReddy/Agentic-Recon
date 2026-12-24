@@ -32,6 +32,12 @@ export function useSettings() {
   })
 }
 
+/** Whether the Swagger pages are served. A public server switches them off. */
+export function useApiDocs(): boolean {
+  const settings = useSettings()
+  return settings.data?.apiDocsEnabled === true
+}
+
 /**
  * The precision the engine is working at. Falls back to the defaults
  * (8dp ledger, 2dp settlement) until the settings have loaded.

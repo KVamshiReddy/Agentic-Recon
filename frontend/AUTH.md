@@ -73,7 +73,8 @@ The user object: `{"username", "displayName", "company": {"code", "name"}, "role
 
 ## Not built yet
 
-- Locking an account or slowing down after repeated wrong passwords.
+- Locking an account after repeated wrong passwords. In Docker, nginx limits
+  sign-in attempts per address (`nginx.conf`); the app itself doesn't.
 - Signing in through an external provider (Okta, Microsoft Entra, Google).
   Spring Security can add that later without changing these endpoints.
 - Sessions shared between several app instances (Spring Session with JDBC or Redis).

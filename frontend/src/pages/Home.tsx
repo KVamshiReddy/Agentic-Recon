@@ -14,7 +14,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { useOverview, usePrecision } from '../api/hooks'
+import { useApiDocs, useOverview, usePrecision } from '../api/hooks'
 import { CategoryBadge } from '../components/badges'
 import { LedgerFigure } from '../components/figures'
 import { Wordmark } from '../components/Layout'
@@ -31,6 +31,7 @@ import { useSession } from '../state/session'
 import { clsx } from '../components/ui'
 
 export function HomePage() {
+  const apiDocs = useApiDocs()
   return (
     <div className="min-h-full bg-plane">
       <header className="sticky top-0 z-20 border-b border-line bg-plane/80 backdrop-blur-md">
@@ -46,9 +47,11 @@ export function HomePage() {
             <Link to="/dashboard" className="rounded-lg px-3 py-1.5 text-ink-2 hover:bg-wash hover:text-ink">
               Dashboard
             </Link>
-            <a href="/swagger-ui.html" target="_blank" rel="noreferrer" className="hidden rounded-lg px-3 py-1.5 text-ink-2 hover:bg-wash hover:text-ink sm:block">
-              API
-            </a>
+            {apiDocs && (
+              <a href="/swagger-ui.html" target="_blank" rel="noreferrer" className="hidden rounded-lg px-3 py-1.5 text-ink-2 hover:bg-wash hover:text-ink sm:block">
+                API
+              </a>
+            )}
           </nav>
         </div>
       </header>
@@ -343,6 +346,7 @@ function Glossary() {
 }
 
 function Footer() {
+  const apiDocs = useApiDocs()
   return (
     <footer className="flex flex-col items-center gap-4 border-t border-line py-12 text-center">
       <p className="display text-3xl font-[450]">Ready to see it work?</p>
@@ -353,14 +357,16 @@ function Footer() {
         >
           <Compass className="size-4" aria-hidden /> Guided tour
         </Link>
-        <a
-          href="/swagger-ui.html"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-wash"
-        >
-          <BookOpen className="size-4" aria-hidden /> API reference
-        </a>
+        {apiDocs && (
+          <a
+            href="/swagger-ui.html"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-wash"
+          >
+            <BookOpen className="size-4" aria-hidden /> API reference
+          </a>
+        )}
       </div>
     </footer>
   )

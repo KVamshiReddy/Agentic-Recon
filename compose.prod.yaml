@@ -1,0 +1,45 @@
+# Extra settings for a public server, on top of compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+#
+# Needs DOMAIN, DB_PASSWORD and ADMIN_PASSWORD in .env. See docs/DEPLOYMENT.md.
+services:
+  db:
+    restart: unless-stopped
+
+  backend:
+    restart: unless-stopped
+    environment:
+      # No Swagger pages on a public address. The UI hides its links to them.
+      SPRINGDOC_APIDOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGERUI_ENABLED: "false"
+      # Caddy handles HTTPS: believe its headers, and send cookies over HTTPS only.
+      SERVER_FORWARDHEADERSSTRATEGY: native
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+
+  frontend:
+    restart: unless-stopped
+    # Not published here: people come in through Caddy.
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates. Keep them between restarts.
+      - caddy-data:/data
+    depends_on:
+      - frontend
+
+  # Off unless asked for: docker compose --profile kafka up -d
+  kafka:
+    profiles: [kafka]
+
+volumes:
+  caddy-data:

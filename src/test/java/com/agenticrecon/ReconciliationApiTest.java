@@ -308,7 +308,8 @@ class ReconciliationApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.autoResolveEnabled").value(true))
                 .andExpect(jsonPath("$.ledgerScale").value(8))
                 .andExpect(jsonPath("$.settlementScale").value(2))
-                .andExpect(jsonPath("$.settlementRounding").value("HALF_UP"));
+                .andExpect(jsonPath("$.settlementRounding").value("HALF_UP"))
+                .andExpect(jsonPath("$.apiDocsEnabled").value(true));
     }
 
     @Test
