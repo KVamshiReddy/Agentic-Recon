@@ -1,14 +1,83 @@
-# A single Kafka broker for local runs of the Kafka ingestion (KRaft mode, no
-# ZooKeeper). Start it, then run the app with KAFKA_ENABLED=true:
+# The whole app in Docker: database, backend, UI and a Kafka broker.
+# Set DB_PASSWORD and ADMIN_PASSWORD first (in .env or the terminal), then:
 #
-#   docker compose up -d
+#   docker compose up -d --build      everything, on http://localhost:3000
+#   docker compose up -d kafka        only Kafka, for an app started with Maven
+#   docker compose down               stop and remove the containers
 #
-# The image's built-in settings already give a one-node broker on
-# localhost:9092. Messages are kept only while the container exists:
-# "docker compose down" throws them away.
+# "down" keeps the database (the db-data volume) but throws the Kafka messages
+# away. "docker compose down -v" deletes the database too.
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: agentic_recon
+      POSTGRES_USER: agentic_recon
+      # Used only when the volume is empty. Without a password it won't start.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentic_recon"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: .
+    # Every other setting (AI, AWS keys, Kafka on or off) comes from .env.
+    env_file:
+      - path: .env
+        required: false
+    # These win over .env, whose addresses are for an app outside Docker.
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/agentic_recon
+      DB_USERNAME: agentic_recon
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: 8080
+      MANAGEMENT_ADDRESS: 0.0.0.0
+      MANAGEMENT_PORT: 8081
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health/readiness"]
+      interval: 10s
+      retries: 12
+
+  frontend:
+    build: ./frontend
+    # The only way in, from this machine only: passwords must not travel over
+    # a network without HTTPS.
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # A single broker (KRaft mode, no ZooKeeper). Used only with KAFKA_ENABLED=true.
   kafka:
     image: apache/kafka:3.9.1
     container_name: agentic-recon-kafka
     ports:
       - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Two addresses: localhost:9092 for programs on this machine, and
+      # kafka:19092 for the other containers.
+      KAFKA_LISTENERS: HOST://:9092,DOCKER://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:9092,DOCKER://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      # One broker can keep only one copy of Kafka's own topics.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+volumes:
+  db-data:

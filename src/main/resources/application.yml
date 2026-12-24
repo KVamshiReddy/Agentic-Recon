@@ -18,7 +18,7 @@ spring:
     username: ${DB_USERNAME:agentic_recon}
     password: ${DB_PASSWORD:}
 
-  jpa:
+  jpa :
     hibernate:
       ddl-auto: validate
     show-sql: false

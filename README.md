@@ -2,10 +2,10 @@
 
 A reconciliation engine for fractional-share trading. It compares an 8-decimal internal ledger against a 2-decimal T+1 settlement file, sorts every discrepancy by severity, resolves the provably harmless ones, and leaves an audit trail for the rest. It is the base layer for an agentic resolution stack.
 
-**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring AI (Amazon Bedrock) · Spring for Apache Kafka · Spring Boot Actuator + Micrometer (Prometheus) · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers
+**Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring AI (Amazon Bedrock) · Spring for Apache Kafka · Spring Boot Actuator + Micrometer (Prometheus) · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers · Docker
 **Frontend:** React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS · types generated from the OpenAPI spec
 
-Needs **Java 21** and **PostgreSQL** to run, and **Docker** for the tests and Kafka. No Node or Maven install is needed. Optional: AI through **Amazon Bedrock** (Qwen3 Coder Next by default) that suggests settlement file columns and triages breaks, and trade fills from **Kafka**, both off by default. Step-by-step start: [Getting started](#getting-started).
+Runs entirely in **Docker**, or with **Java 21** and **PostgreSQL** (then Docker is only for the tests and Kafka). No Node or Maven install is needed. Optional: AI through **Amazon Bedrock** (Qwen3 Coder Next by default) that suggests settlement file columns and triages breaks, and trade fills from **Kafka**, both off by default. Step-by-step start: [Getting started](#getting-started).
 
 ---
 
@@ -21,6 +21,43 @@ Across many fills those deltas have to be detected, classified, auto-resolved wh
 
 The commands are for **Windows PowerShell**, run from the project folder. On macOS or Linux, use `./mvnw` instead of `.\mvnw.cmd` and `export NAME=value` instead of `$env:NAME = "value"`.
 
+**Two ways to run it:** [everything in Docker](#everything-in-docker), the quickest, or steps 1 to 8 below, which run the app with Maven and suit working on the code.
+
+### Everything in Docker
+
+Needs only Git and Docker Desktop, running.
+
+1. Get the code (step 2 below), then copy `.env.example` to `.env`.
+2. In `.env`, remove the `#` in front of these two lines and fill them in:
+
+   ```text
+   DB_PASSWORD=choose-a-password
+   ADMIN_PASSWORD=pick-a-long-admin-password
+   ```
+
+3. Start it. The first build takes a few minutes:
+
+   ```powershell
+   docker compose up -d --build
+   ```
+
+4. Open **http://localhost:3000** and sign in as `admin`.
+
+| Container | What it is | Reachable from your machine |
+|---|---|---|
+| `frontend` | nginx: serves the UI and forwards API calls to the backend (`frontend/Dockerfile`, `frontend/nginx.conf`) | http://localhost:3000 |
+| `backend` | the Spring Boot app, API only (`Dockerfile`) | through the frontend only; Swagger UI is at http://localhost:3000/swagger-ui/index.html |
+| `db` | PostgreSQL 16, its data in the `db-data` volume | no |
+| `kafka` | one Kafka broker, used only with `KAFKA_ENABLED=true` | `localhost:9092` |
+
+- **Settings:** the backend reads `.env`, so AI and Kafka are turned on there; then run `docker compose up -d` again. Addresses and ports are fixed in `compose.yaml`. A `DB_PASSWORD` or `ADMIN_PASSWORD` set in Windows or the terminal wins over `.env`.
+- **AI:** the container can't see your `aws configure` profile, so put the AWS keys in `.env`.
+- **After changing the code:** `docker compose up -d --build`. The image build skips the tests, so [run them](#run-the-tests) first.
+- **Status and logs:** `docker compose ps` and `docker compose logs -f backend`.
+- **Stop:** `docker compose down` keeps the database. `docker compose down -v` **deletes it**.
+
+This database is separate from the one in step 3.
+
 ### 1. Install the prerequisites
 
 | Tool | Needed for | Check |
@@ -29,7 +66,7 @@ The commands are for **Windows PowerShell**, run from the project folder. On mac
 | **Git** | getting the code | `git --version` |
 | **Docker Desktop**, running | the tests, Kafka, and the easy PostgreSQL option in step 3 | `docker info` answers without an error |
 | **PostgreSQL 16** | the database, unless you run it in Docker (step 3) | pgAdmin, or `psql --version` |
-| AWS CLI, *optional* | only for the AI column suggestions | `aws --version` |
+| AWS CLI, *optional* | only for the AI features | `aws --version` |
 
 Node and Maven are **not** needed: the Maven wrapper (`mvnw`) downloads Maven, and the build downloads its own Node to build the UI.
 
@@ -116,12 +153,12 @@ To see it work, open the **Guided tour**: it records trades, loads a settlement 
 Both are off by default, and everything else works without them.
 
 - **AI** (needs an AWS account): `$env:AI_CHAT_MODEL = "bedrock-converse"` before starting. Turns on the settlement column suggestions and the break triage. See [AI](#ai-spring-ai--amazon-bedrock).
-- **Kafka ingestion:** `docker compose up -d`, then `$env:KAFKA_ENABLED = "true"` before starting. See [Kafka ingestion](#kafka-ingestion).
+- **Kafka ingestion:** `docker compose up -d kafka`, then `$env:KAFKA_ENABLED = "true"` before starting. See [Kafka ingestion](#kafka-ingestion).
 
 To use both, in one terminal:
 
 ```powershell
-docker compose up -d
+docker compose up -d kafka
 $env:DB_PASSWORD    = "choose-a-password"
 $env:AI_CHAT_MODEL  = "bedrock-converse"
 $env:KAFKA_ENABLED  = "true"
@@ -132,14 +169,14 @@ The log then shows `AI column suggestions are on`, `AI break triage is on` and `
 
 ### 8. Stop
 
-`Ctrl+C` in the app's terminal. `docker compose down` stops Kafka (and drops its messages). `docker stop agentic-recon-db` stops the Docker database; its data stays in the volume.
+`Ctrl+C` in the app's terminal. `docker compose rm -sf kafka` stops Kafka (and drops its messages). `docker stop agentic-recon-db` stops the Docker database; its data stays in the volume.
 
 ### Run the tests
 
 Docker Desktop must be running. The tests start their own throwaway PostgreSQL and Kafka in Docker and never touch your database or broker.
 
 ```powershell
-.\mvnw.cmd test                                      # 118 backend + 37 frontend tests
+.\mvnw.cmd test                                      # 150 backend + 38 frontend tests
 .\mvnw.cmd test "-Dskip.npm" "-Dskip.installnodenpm" # backend only, faster
 ```
 
@@ -165,6 +202,8 @@ Drop and recreate the `agentic_recon` database. For the Docker database: `docker
 | The settlement preview says *AI suggestions are switched off*, or there is no *Ask AI to triage* button | The running copy was started without `AI_CHAT_MODEL=bedrock-converse`. Check the startup log for `AI column suggestions are on`; in an IDE, set it in the run configuration. |
 | *The AI could not be reached* | AWS credentials missing, or the model isn't available to your account in that region: run the `aws bedrock get-foundation-model-availability` check in [AI](#ai-spring-ai--amazon-bedrock). |
 | `password authentication failed for user "agentic_recon"` | `DB_PASSWORD` doesn't match the password from step 3, or isn't set in this terminal. |
+| In Docker: `dependency failed to start`, for `db` | Usually `DB_PASSWORD` isn't set: see `docker compose logs db`. |
+| In Docker: the backend logs `password authentication failed` | `DB_PASSWORD` changed after the database was created. Use the first one, or delete the database with `docker compose down -v`. |
 | `Connection to localhost:5432 refused` | PostgreSQL isn't running: `docker start agentic-recon-db`, or start your own server. |
 | Tests fail with `Could not find a valid Docker environment` | Docker Desktop isn't running. |
 | Sign-in fails for `admin` | The admin is created only at the very first start, from the `ADMIN_PASSWORD` set then. Later changes to `ADMIN_PASSWORD` do nothing. Use the password from that first start, or start from empty. |
@@ -262,7 +301,7 @@ any open status ──► SUPERSEDED                     (a newer run for the sa
 
 ## Frontend
 
-The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's written for someone who has never seen a reconciliation before:
+The UI in `frontend/` is bundled into the jar by the Maven build, so the app serves it at `/`. In Docker, nginx serves it from its own container instead. It's written for someone who has never seen a reconciliation before:
 
 | Screen | What it does |
 |---|---|
@@ -273,13 +312,13 @@ The UI in `frontend/` is bundled into the jar, so the app serves it at `/`. It's
 | **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked. With AI on: **Ask AI to triage** on a break, and **Triage this date with AI** for the whole date |
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV. The file is previewed first: which column is which (recognised, saved, or suggested by AI), the first rows and every invalid line, by line number. Change any column, then load |
-| **Trades** | Simulate fills and browse the ledger |
+| **Trades** | Simulate fills, browse the ledger with each fill's side, and cancel a fill booked by mistake |
 | **Sign in** (`/login`) | Username and password. Every page needs a sign-in, and shows only your company's data |
 | **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history. Admins save; everyone can preview |
 | **Account & access** | Change your password. Admins also manage the company's people (role, disable, reset password) and API keys for agents |
 | **Companies** | Platform admin only: add a company with its first admin, rename companies |
 
-Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date in the top bar applies to every screen. The top bar also shows who is signed in; that username is what the audit trail records. There are light and dark themes.
+Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date in the top bar applies to every screen. The top bar also shows who is signed in; that username is what the audit trail records.
 
 **Developing the UI:** run the backend (`.\mvnw.cmd spring-boot:run`), then in `frontend/` run `npm install` and `npm run dev` and open http://localhost:5173. Vite forwards `/api` to port 8080.
 
@@ -318,8 +357,8 @@ All list endpoints are paged: `?page=0&size=50&sort=field,desc` (max size 200). 
 **Trades**
 ```
 POST /api/trades                                  body: fillId, userId, symbol, side, shares, price, notional, tradeDate
-POST /api/trades/{fillId}/cancel?tradeDate=       body: reason. Cancel a fill (it stays listed, no longer counts)
                                                   201 RECORDED · 200 DUPLICATE
+POST /api/trades/{fillId}/cancel?tradeDate=       body: reason. Cancel a fill (it stays listed, no longer counts)
 POST /api/trades/simulate?count=1..10000&tradeDate=&sellPercent=0..100   (default 20)
 GET  /api/trades?tradeDate=&symbol=
 ```
@@ -460,7 +499,6 @@ To turn it on:
 | `AI_CHAT_MODEL` | `none` | `bedrock-converse` turns the AI on |
 | `BEDROCK_REGION` | `us-east-1` | region the calls go to. Not every region offers every model |
 | `BEDROCK_MODEL` | `qwen.qwen3-coder-next` | Bedrock model or inference profile id. Any model with the Converse API works |
-
 | `TRIAGE_MAX_BREAKS` | `10` | breaks triaged by one *Triage this date* click |
 
 The log says `AI column suggestions are on` and `AI break triage is on` at startup. Each column suggestion is one call of at most 2,000 output tokens, with a 30-second timeout. A failed or unusable answer never blocks an upload: the person picks the columns instead. Setting a monthly budget alarm in AWS Billing is worth it.
@@ -496,7 +534,7 @@ Trade fills can also arrive on a Kafka topic, a third way into the ledger next t
 To try it locally (needs Docker):
 
 ```powershell
-docker compose up -d                       # one Kafka broker on localhost:9092 (compose.yaml)
+docker compose up -d kafka                 # one Kafka broker on localhost:9092 (compose.yaml)
 $env:KAFKA_ENABLED = "true"
 .\mvnw.cmd spring-boot:run
 ```
@@ -514,11 +552,9 @@ DEFAULT:fill_1|{"companyCode":"DEFAULT","fillId":"fill_1","userId":"user_1","sym
 
 The fill then shows on the **Trades** page for its trade date (change `2026-12-17` to a trading day you are looking at).
 
-**Message format:** JSON with `companyCode, fillId, userId, symbol, side, shares, price, notional, tradeDate`. `side` is `BUY` or `SELL` (left out: `BUY`).
+**Message format:** JSON with `companyCode, fillId, userId, symbol, side, shares, price, notional, tradeDate`. `side` is `BUY` or `SELL` (left out: `BUY`). A message has no sign-in, so it names its company by code. Send the numbers as **strings**, because some producers turn JSON numbers into doubles and lose decimal places. Plain numbers are accepted too. Use `companyCode:fillId` as the key.
 
 **Cancelling a fill:** send `{"type":"CANCEL","companyCode":"DEFAULT","fillId":"fill_1","tradeDate":"2026-12-17","reason":"Busted by the venue"}` with the same key as the fill, so it arrives after it. The audit trail records the actor `kafka`. A repeated cancel changes nothing; a cancel for a fill that isn't there goes to the dead-letter topic.
-
- A message has no sign-in, so it names its company by code. Send the numbers as **strings**, because some producers turn JSON numbers into doubles and lose decimal places. Plain numbers are accepted too. Use `companyCode:fillId` as the key.
 
 **When a fill can't be recorded:**
 
@@ -637,7 +673,7 @@ src/main/java/com/agenticrecon/
 │                    CompanyController, AppUser, ApiKey, Company, BootstrapAdmin
 ├── breaks/          Break, BreakStatus (state machine), BreakCategory, BreakClassifier,
 │                    BreakService, BreakController, BreakFilter, request/response types
-├── common/          TradingCalendar (T+1), Decimals, error/ (exceptions, GlobalExceptionHandler)
+├── common/          TradingCalendar (T+1), UsMarketHolidays, Decimals, error/ (exceptions, GlobalExceptionHandler)
 ├── config/          ReconciliationProperties (validated), TimeConfig (Clock),
 │                    OpenApiConfig, SpaConfig (serves the UI, deep links), AiConfig (AI on/off: suggestions, triage)
 ├── ingest/          TradeController, TradeSimulator, request/response types
@@ -663,14 +699,16 @@ src/main/resources/
 ├── application.yml   PostgreSQL by default, AI and Kafka settings (off by default);
 │                     the "h2" profile at the end of the file
 └── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
-                     V3__companies_users_tenancy.sql, V4__settlement_column_mappings.sql
+                     V3__companies_users_tenancy.sql, V4__settlement_column_mappings.sql,
+                     V5__trade_side_and_cancels.sql
 
 src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest
-├── common/          TradingCalendarTest
+├── common/          TradingCalendarTest, UsMarketHolidaysTest
 ├── settlement/      SettlementCsvParserTest, AiColumnSuggesterTest (a fake model, never Bedrock)
 ├── triage/          AiBreakTriagerTest (fake model: answers, tool-round limit), FillFiguresTest
 ├── ReconciliationApiTest        end to end through the HTTP API
+├── TradeSideAndCancelApiTest    buys and sells net out; cancelled fills stop counting
 ├── SettlementImportApiTest      unfamiliar files: preview, AI suggestion (fake), confirm, remember
 ├── ProfileApiTest               precision profiles: validation, history, runs keep their settings
 ├── AuthApiTest                  sign-in, CSRF, roles, API keys, people, companies
@@ -678,6 +716,8 @@ src/test/java/com/agenticrecon/
 ├── RunFailureTest               failed runs are recorded and leave nothing behind
 ├── KafkaIngestTest              fills from Kafka: recorded once, bad ones on the dead-letter topic
 ├── BreakTriageApiTest           AI triage (fake): note, escalation, people only, batches
+├── MonitoringTest               metrics and the operations check
+├── ManagementPortTest           health and metrics stay on their own port
 ├── OpenApiSnapshotTest          keeps frontend/openapi.json in step with the API
 ├── ApiTestSupport               shared helpers: sign-in, API keys, requests
 ├── TestcontainersConfiguration  the throwaway PostgreSQL the tests run against
@@ -685,16 +725,20 @@ src/test/java/com/agenticrecon/
 
 frontend/
 ├── openapi.json     API contract snapshot (types are generated from it)
+├── Dockerfile       the UI image; nginx.conf serves it and forwards API calls
 ├── AUTH.md          how sign-in, roles and API keys work
 ├── src/api/         typed client, React Query hooks, sign-in calls
-├── src/state/       who is signed in; selected trade date and theme
+├── src/state/       who is signed in; selected trade date
 ├── src/components/  layout, sign-in gate, tables, charts, break panel, badges, help boxes
 ├── src/pages/       Home, Tour, Dashboard, Positions, Breaks, Runs, RunDetail, Settlement,
 │                    Trades, Profile, Login, Account, Companies, NotFound
 └── src/lib/         decimal, precision, calendar and break-state helpers (with tests)
 
 docs/
-└── AGENTS.md        building an agent against the API: keys, roles, a triage loop
+├── AGENTS.md         building an agent against the API: keys, roles, a triage loop
+└── POSITIONS-PLAN.md plan for positions carried over from day to day (not built)
 
-compose.yaml         one Kafka broker for local runs (docker compose up -d)
+Dockerfile           the backend image (API only)
+compose.yaml         the whole app in Docker: database, backend, UI, Kafka
+.env.example         every setting, with notes; copy it to .env
 ```
