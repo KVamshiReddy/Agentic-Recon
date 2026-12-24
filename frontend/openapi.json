@@ -691,6 +691,9 @@
           "aiEnabled" : {
             "type" : "boolean"
           },
+          "apiDocsEnabled" : {
+            "type" : "boolean"
+          },
           "autoResolveEnabled" : {
             "type" : "boolean"
           },
@@ -734,7 +737,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "aiEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementHolidays", "settlementRounding", "settlementScale", "zone" ],
+        "required" : [ "aiEnabled", "apiDocsEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementHolidays", "settlementRounding", "settlementScale", "zone" ],
         "type" : "object"
       },
       "Settlement" : {

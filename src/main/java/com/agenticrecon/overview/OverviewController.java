@@ -18,6 +18,7 @@ import com.agenticrecon.settlement.SettlementRecordRepository;
 import com.agenticrecon.settlement.SettlementSource;
 import com.agenticrecon.triage.BreakTriager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +51,9 @@ public class OverviewController {
     private final ReconciliationProperties properties;
     private final ProfileService profileService;
     private final BreakTriager breakTriager;
+
+    @Value("${springdoc.swagger-ui.enabled:true}")
+    private boolean apiDocsEnabled;
 
     @GetMapping("/overview")
     @Transactional(readOnly = true)
@@ -118,7 +122,8 @@ public class OverviewController {
                 profile.getLedgerScale(),
                 profile.getSettlementScale(),
                 profile.getSettlementRounding(),
-                breakTriager.enabled());
+                breakTriager.enabled(),
+                apiDocsEnabled);
     }
 
 }

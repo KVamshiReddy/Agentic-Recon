@@ -95,6 +95,10 @@ export async function signIn(username: string, password: string): Promise<AuthUs
     const problem = await problemFrom(response)
     throw new ApiError(401, problem.message || 'Wrong username or password.')
   }
+  if (response.status === 429) {
+    // From nginx, which limits sign-in attempts (frontend/nginx.conf).
+    throw new ApiError(429, 'Too many sign-in attempts. Wait a minute, then try again.')
+  }
   if (!response.ok) {
     throw await problemFrom(response)
   }

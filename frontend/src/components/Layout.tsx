@@ -20,7 +20,7 @@ import {
   WifiOff,
   Workflow,
 } from 'lucide-react'
-import { useOverview, useSettings } from '../api/hooks'
+import { useApiDocs, useOverview, useSettings } from '../api/hooks'
 import { ApiError } from '../api/client'
 import { useSession } from '../state/session'
 import { useAuth } from '../state/auth'
@@ -167,6 +167,7 @@ function MoreMenu() {
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const apiDocs = useApiDocs()
 
   // Is the current page one of the pages in this menu?
   let activeHere = false
@@ -247,18 +248,20 @@ function MoreMenu() {
               ))}
             </div>
           ))}
-          <div className="mt-1 border-t border-line pt-2">
-            <a
-              href="/swagger-ui.html"
-              target="_blank"
-              rel="noreferrer"
-              role="menuitem"
-              className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-ink hover:bg-wash"
-            >
-              <BookOpen className="size-4 text-ink-2" aria-hidden />
-              API docs
-            </a>
-          </div>
+          {apiDocs && (
+            <div className="mt-1 border-t border-line pt-2">
+              <a
+                href="/swagger-ui.html"
+                target="_blank"
+                rel="noreferrer"
+                role="menuitem"
+                className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-ink hover:bg-wash"
+              >
+                <BookOpen className="size-4 text-ink-2" aria-hidden />
+                API docs
+              </a>
+            </div>
+          )}
         </div>
       )}
     </div>
