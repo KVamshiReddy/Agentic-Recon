@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import * as Dialog from '@radix-ui/react-dialog'
-import { BadgeCheck, ChevronRight, CircleArrowUp, CircleCheckBig, Copy, Eye, Sparkles, X } from 'lucide-react'
+import { BadgeCheck, ChevronRight, CircleArrowUp, CircleCheckBig, Copy, Eye, NotebookPen, Sparkles, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AuditEntry, Break, BreakStatus, ProposedFix } from '../api/client'
 import {
@@ -356,13 +356,15 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 
 // ------------------------------------------------------------- actions
 
-const ACTIONS: { action: BreakAction; target: BreakStatus; label: string; hint: string; icon: typeof Eye }[] = [
+/** No target: the status stays as it is. */
+const ACTIONS: { action: BreakAction; target?: BreakStatus; label: string; hint: string; icon: typeof Eye }[] = [
   { action: 'review', target: 'UNDER_REVIEW', label: 'Start review', hint: 'You’re looking into it.', icon: Eye },
   { action: 'escalate', target: 'ESCALATED', label: 'Escalate', hint: 'Someone more senior needs to decide.', icon: CircleArrowUp },
   { action: 'close', target: 'CLOSED', label: 'Close with a note', hint: 'It’s explained or fixed.', icon: CircleCheckBig },
+  { action: 'note', label: 'Add a note', hint: 'The status stays the same.', icon: NotebookPen },
 ]
 
-/** Start review, escalate or close. Each asks for a note, which goes on the record. */
+/** Start review, escalate, close, or only add a note. Each asks for the note, which goes on the record. */
 function Actions({ brk }: { brk: Break }) {
   const { actor } = useSession()
   const [chosen, setChosen] = useState<BreakAction | null>(null)
@@ -378,7 +380,7 @@ function Actions({ brk }: { brk: Break }) {
   return (
     <section>
       <div className="flex flex-wrap gap-2">
-        {ACTIONS.filter((a) => canMoveTo(brk.status, a.target)).map((a) => (
+        {ACTIONS.filter((a) => !a.target || canMoveTo(brk.status, a.target)).map((a) => (
           <Button
             key={a.action}
             icon={<a.icon className="size-4" aria-hidden />}
@@ -395,7 +397,15 @@ function Actions({ brk }: { brk: Break }) {
           className="rise mt-3 space-y-3 rounded-lg border border-line p-4"
           onSubmit={(e) => {
             e.preventDefault()
-            mutation.mutate({ breakId: brk.breakId, action: active.action, note: note.trim() })
+            mutation.mutate(
+              { breakId: brk.breakId, action: active.action, note: note.trim() },
+              {
+                onSuccess: () => {
+                  setChosen(null)
+                  setNote('')
+                },
+              },
+            )
           }}
         >
           <Field label={`${active.label}: ${active.hint}`} hint={`Required. Recorded in the history as ${actor}.`}>
@@ -411,12 +421,19 @@ function Actions({ brk }: { brk: Break }) {
             />
           </Field>
           <Button type="submit" variant="primary" busy={mutation.isPending} disabled={note.trim().length === 0}>
-            {active.action === 'close' ? 'Close break' : active.label}
+            {SUBMIT_LABEL[active.action]}
           </Button>
         </form>
       )}
     </section>
   )
+}
+
+const SUBMIT_LABEL: Record<BreakAction, string> = {
+  review: 'Start review',
+  escalate: 'Escalate',
+  close: 'Close break',
+  note: 'Save note',
 }
 
 // ------------------------------------------------------------- history

@@ -187,8 +187,16 @@ The log then shows `AI column suggestions are on`, `AI break triage is on` and `
 Docker Desktop must be running. The tests start their own throwaway PostgreSQL and Kafka in Docker and never touch your database or broker.
 
 ```powershell
-.\mvnw.cmd test                                      # 157 backend + 38 frontend tests
+.\mvnw.cmd test                                      # 196 backend + 46 frontend tests
 .\mvnw.cmd test "-Dskip.npm" "-Dskip.installnodenpm" # backend only, faster
+```
+
+One more test clicks through the whole flow in a real browser (Chrome): add a duplicate trade, load a settlement file, reconcile, approve the fix. It starts the built app itself, on an in-memory database and port 18090:
+
+```powershell
+.\mvnw.cmd package
+cd frontend
+npm run e2e
 ```
 
 ### Running without PostgreSQL
@@ -210,7 +218,7 @@ Drop and recreate the `agentic_recon` database. For the Docker database: `docker
 | What you see | Why, and what to do |
 |---|---|
 | `Port 8080 was already in use` | Another copy of the app is running, often one started from an IDE. Stop it first. |
-| The settlement preview says *AI suggestions are switched off*, or there is no *Ask AI to triage* button | The running copy was started without `AI_CHAT_MODEL=bedrock-converse`. Check the startup log for `AI column suggestions are on`; in an IDE, set it in the run configuration. |
+| The settlement preview says *AI suggestions are switched off*, or there is no *Ask the AI* button | The running copy was started without `AI_CHAT_MODEL=bedrock-converse`. Check the startup log for `AI column suggestions are on`; in an IDE, set it in the run configuration. |
 | *The AI could not be reached* | AWS credentials missing, or the model isn't available to your account in that region: run the `aws bedrock get-foundation-model-availability` check in [AI](#ai-spring-ai--amazon-bedrock). |
 | `password authentication failed for user "agentic_recon"` | `DB_PASSWORD` doesn't match the password from step 3, or isn't set in this terminal. |
 | In Docker: `dependency failed to start`, for `db` | Usually `DB_PASSWORD` isn't set: see `docker compose logs db`. |
@@ -292,7 +300,7 @@ audit_log ──► one row per state change: what, who, why
 
 A fill's `shares` is always a positive quantity; its `side` (`BUY` or `SELL`, default `BUY`) says which way it moved the position. A day's ledger position per symbol is **buys minus sells**, so it can be negative, and so can the settled quantity. Buys and sells that net to exactly zero, with nothing settled, are not a break.
 
-A fill booked by mistake is **cancelled**, never deleted: `POST /api/trades/{fillId}/cancel?tradeDate=` with a `reason` (operators and admins; agents can't). It stays on the Trades page, struck through, with who cancelled it, when and why, and the audit trail records it. From then on it no longer counts. Cancelling twice changes nothing. To **correct** a fill, cancel it and record the right one under a new fill id. If the date was already reconciled, the answer says `rerunNeeded: true`: its breaks still reflect the old fills until the date is run again.
+A fill booked by mistake is **cancelled**, never deleted: `POST /api/trades/{fillId}/cancel?tradeDate=` with a `reason` (operators and admins; agents can't). It stays on the Trades page, struck through, with who cancelled it, when and why, and the audit trail records it. From then on it no longer counts. Cancelling twice changes nothing. To **correct** a fill, cancel it and record the right one under a new fill id. If the date was already reconciled, the answer says `rerunNeeded: true`: its breaks still reflect the old fills until the date is run again, and the Dashboard says so.
 
 ### Break lifecycle
 
@@ -318,12 +326,12 @@ The UI in `frontend/` is bundled into the jar by the Maven build, so the app ser
 |---|---|
 | **Home** (`/`) | The public page, no sign-in needed: the problem in one worked trade ($50 → 0.26392188 shares → 0.26 settled), the four steps (detect, explain, fix, prove), and a preview with example data |
 | **Guided tour** | The demo, one step at a time: record trades, load a settlement file with chosen problems, reconcile, then open a break. Each step explains its result with the real numbers |
-| **Dashboard** | One sentence saying where the selected date stands and what to do next, the three daily steps, the latest run's results, and the open breaks with their likely causes |
+| **Dashboard** | One sentence saying where the selected date stands and what to do next, the three daily steps, the latest run's results, and the open breaks with their likely causes. If trades or settlement changed after the last run, it says so and offers to run again |
 | **Positions** | Every symbol's ledger position next to its settled position, each at the profile's precision, with the digits settlement drops highlighted and each difference classified |
-| **Breaks** | Filterable, paged workspace. Opening a break shows its figures side by side, the AI's likely cause, the review / escalate / close actions (a note is required) and its history. Filters live in the URL, so any view can be bookmarked. A break the app knows how to fix shows a **Proposed fix** to approve, then the figures before and after. With AI on: **Ask the AI** on a break, and **Triage this date with AI** for the whole date |
+| **Breaks** | Filterable, paged workspace. Opening a break shows its figures side by side, the AI's likely cause, the review / escalate / close actions (a note is required), a note on its own, and its history. Filters live in the URL, so any view can be bookmarked. A break the app knows how to fix shows a **Proposed fix** to approve, then the figures before and after. With AI on: **Ask the AI** on a break, and **Triage this date with AI** for the whole date |
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV. The file is previewed first: which column is which (recognised, saved, or suggested by AI), the first rows and every invalid line, by line number. Change any column, then load |
-| **Trades** | Simulate fills, browse the ledger with each fill's side, and cancel a fill booked by mistake |
+| **Trades** | Simulate fills, browse the ledger with each fill's side, add a trade by hand (one that is missing, or the right version of a wrong one), and cancel a fill booked by mistake |
 | **Sign in** (`/login`) | Username and password. Every page but Home needs a sign-in, and shows only your company's data |
 | **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history. Admins save; everyone can preview |
 | **Account & access** | Change your password. Admins also manage the company's people (role, disable, reset password) and API keys for agents |
@@ -344,7 +352,7 @@ Every working page has a collapsible "How this page works" box, and terms like *
 | `BigDecimal` everywhere; API decimals are **strings** | The whole problem is a precision difference. JSON numbers are parsed as binary floats by most clients and would invent breaks of their own. |
 | One transaction for the reconciliation pass | A run saves all its breaks or none. A symbol that cannot be checked must never look like one that matched, so any error fails the run. |
 | Run state changes in separate transactions | A run that dies part-way is still recorded as `FAILED`, with the reason. Runs found `RUNNING` at startup were interrupted and are marked `FAILED`. |
-| Re-runs supersede instead of duplicating | The open queue shows each discrepancy once. Closed and auto-resolved breaks are history and are never touched. A rerun that finds the same break again, unchanged, keeps what was decided: under review, escalated or closed. |
+| Re-runs supersede instead of duplicating | The open queue shows each discrepancy once. Closed and auto-resolved breaks are history and are never touched. A rerun that finds the same break again, unchanged, keeps what was decided (under review, escalated or closed) and people's notes. |
 | A state machine for break status, with actor and note on every change | The audit trail stays meaningful: no reopening finished breaks, no anonymous or unexplained closes. |
 | Optimistic locking on breaks | Two operators acting on the same break cannot overwrite each other silently; the second gets `409`. |
 | Duplicate-fill check plus unique constraint | The check is cheap; the constraint is the real guarantee and also catches two deliveries of the same fill arriving at once. |
@@ -361,7 +369,7 @@ Every working page has a collapsible "How this page works" box, and terms like *
 
 ## API
 
-Every endpoint needs a signed-in person (session cookie and CSRF token, as the web app does) or an API key (`Authorization: Bearer ark_...`), and sees only the caller's company. A changed role applies at the next call, and disabling a person ends their open sessions. A call the caller's role does not allow answers `403`. The roles per endpoint are in [`docs/AGENTS.md`](docs/AGENTS.md#3-what-each-role-may-do).
+Every endpoint needs a signed-in person (session cookie and CSRF token, as the web app does) or an API key (`Authorization: Bearer ark_...`), and sees only the caller's company. A changed role applies at the next call, and disabling a person or changing their password ends their open sessions (when they change it themselves, all but the one they are using). A call the caller's role does not allow answers `403`. The roles per endpoint are in [`docs/AGENTS.md`](docs/AGENTS.md#3-what-each-role-may-do).
 
 All list endpoints are paged: `?page=0&size=50&sort=field,desc` (max size 200). Responses look like `{"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}`.
 
@@ -517,7 +525,7 @@ The log says `AI column suggestions are on` and `AI break triage is on` at start
 
 ### Break triage
 
-A person opens a break and clicks **Ask AI to triage**, or clicks **Triage this date with AI** on the Breaks page. The AI (an agent with tools) checks the break and answers with a likely cause, the figures it used, a next step, a confidence (low, medium, high), and whether someone more senior should decide.
+A person opens a break and clicks **Ask the AI**, or clicks **Triage this date with AI** on the Breaks page. The AI (an agent with tools) checks the break and answers with a likely cause, the figures it used, a next step, a confidence (low, medium, high), and whether someone more senior should decide.
 
 **What it may look at:** read-only tools, each fixed to the one break being triaged. It can't ask for another break, symbol or company.
 
@@ -671,7 +679,7 @@ Prometheus alert rules to start from:
 | `MONITORING_INTERVAL` | `1m` | time between checks |
 | `BREAK_AGEING_DAYS` | `2` | trading days after its trade date before an open break is ageing |
 | `SLACK_WEBHOOK_URL` | | posts alerts to Slack when set |
-| `SLACK_COMPANY` | | code of the one company whose alerts are posted; nothing is posted without it |
+| `SLACK_COMPANY` | | code of the one company whose alerts are posted; until it is set, alerts wait and are tried again |
 | `APP_URL` | | where people open the app, for the link in each Slack message |
 
 ### Settings in a .env file

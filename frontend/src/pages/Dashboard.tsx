@@ -107,6 +107,15 @@ function Headline({ o }: { o: Overview }) {
         Run again
       </Button>
     )
+  } else if (o.changedSinceRun) {
+    mood = 'attention'
+    title = 'The figures changed since the last run.'
+    detail = 'Trades or settlement were added, replaced or cancelled after it, so the results below may be out of date.'
+    action = (
+      <Button variant="primary" busy={reconcile.isPending} icon={<Play className="size-4" aria-hidden />} onClick={runNow}>
+        Run again
+      </Button>
+    )
   } else if (o.openBreaks > 0) {
     mood = 'attention'
     title = `${count(o.openBreaks)} ${o.openBreaks === 1 ? 'break needs' : 'breaks need'} your attention.`
@@ -141,7 +150,12 @@ function Headline({ o }: { o: Overview }) {
 /** The day's three steps on one line. Each leads to its page. */
 function Steps({ o }: { o: Overview }) {
   const run = o.latestRun
-  const done = run?.status === 'COMPLETED'
+  const done = run?.status === 'COMPLETED' && !o.changedSinceRun
+
+  let lastTitle = 'Not reconciled yet'
+  if (done) lastTitle = 'Reconciled'
+  else if (o.changedSinceRun) lastTitle = 'Needs another run'
+  else if (run?.status === 'FAILED') lastTitle = 'Reconciliation failed'
   return (
     <ol className="stagger grid rounded-lg border border-line bg-surface max-sm:divide-y max-sm:divide-line sm:grid-cols-3" aria-label="The day’s three steps">
       <Step
@@ -160,7 +174,7 @@ function Steps({ o }: { o: Overview }) {
         to={run ? `/runs/${run.runId}` : '/runs'}
         done={done}
         failed={run?.status === 'FAILED'}
-        title={done ? 'Reconciled' : run?.status === 'FAILED' ? 'Reconciliation failed' : 'Not reconciled yet'}
+        title={lastTitle}
         note={done ? `${count(run.breaksDetected)} differences found` : undefined}
       />
     </ol>

@@ -394,6 +394,9 @@
       },
       "OverviewResponse" : {
         "properties" : {
+          "changedSinceRun" : {
+            "type" : "boolean"
+          },
           "latestRun" : {
             "allOf" : [ {
               "$ref" : "#/components/schemas/RunResponse"
@@ -429,7 +432,7 @@
             "$ref" : "#/components/schemas/Trades"
           }
         },
-        "required" : [ "latestRun", "openBreaks", "openBreaksAllDates", "openBreaksByCategory", "settlement", "settlementDate", "tradeDate", "trades" ],
+        "required" : [ "changedSinceRun", "latestRun", "openBreaks", "openBreaksAllDates", "openBreaksByCategory", "settlement", "settlementDate", "tradeDate", "trades" ],
         "type" : "object"
       },
       "PageMetadata" : {

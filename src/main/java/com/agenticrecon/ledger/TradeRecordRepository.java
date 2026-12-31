@@ -20,6 +20,10 @@ public interface TradeRecordRepository extends JpaRepository<TradeRecord, Long> 
 
     Page<TradeRecord> findByCompanyIdAndTradeDate(Long companyId, LocalDate tradeDate, Pageable pageable);
 
+    boolean existsByCompanyIdAndTradeDateAndCreatedAtAfter(Long companyId, LocalDate tradeDate, LocalDateTime after);
+
+    boolean existsByCompanyIdAndTradeDateAndCancelledAtAfter(Long companyId, LocalDate tradeDate, LocalDateTime after);
+
     long countByCompanyIdAndTradeDate(Long companyId, LocalDate tradeDate);
 
     Page<TradeRecord> findByCompanyIdAndTradeDateAndSymbol(Long companyId, LocalDate tradeDate, String symbol,

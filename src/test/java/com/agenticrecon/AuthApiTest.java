@@ -263,6 +263,27 @@ class AuthApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.roles[0]").value("OPERATOR"));
     }
 
+    @Test
+    void aNewPasswordEndsTheOtherSessions() throws Exception {
+        ensureUser(COMPANY, "nora", Role.OPERATOR);
+        MockHttpSession laptop = signIn("nora");
+        MockHttpSession phone = signIn("nora");
+
+        // Changing it themselves: this session goes on, the other one ends.
+        anonymous.perform(post("/api/auth/password").session(laptop).with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"a-brand-new-passphrase\"}"))
+                .andExpect(status().isNoContent());
+        anonymous.perform(get("/api/overview").session(laptop)).andExpect(status().isOk());
+        anonymous.perform(get("/api/overview").session(phone)).andExpect(status().isUnauthorized());
+
+        // An admin sets a new one: every session ends.
+        mvc.perform(post("/api/admin/users/nora/password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"set-by-an-admin-1\"}"))
+                .andExpect(status().is2xxSuccessful());
+        anonymous.perform(get("/api/overview").session(laptop)).andExpect(status().isUnauthorized());
+    }
+
     private MockHttpSession signIn(String username) throws Exception {
         return (MockHttpSession) anonymous.perform(post("/api/auth/login").with(validCsrf())
                         .contentType(MediaType.APPLICATION_JSON).content(login(username, PASSWORD)))

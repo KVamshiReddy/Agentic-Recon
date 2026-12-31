@@ -10,6 +10,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Whoever is making the request: a person who signed in, or a program using an
@@ -36,6 +37,8 @@ public final class SignedInUser implements UserDetails, CredentialsContainer, Se
     private final boolean platformAdmin;
     private final boolean apiKey;
     private final boolean enabled;
+    /** Changes with the password, without giving the hash away. See {@link #samePasswordAs}. */
+    private final int passwordMark;
     private String passwordHash;
 
     public SignedInUser(Long companyId, String companyCode, String companyName, String username,
@@ -51,6 +54,7 @@ public final class SignedInUser implements UserDetails, CredentialsContainer, Se
         this.apiKey = apiKey;
         this.enabled = enabled;
         this.passwordHash = passwordHash;
+        this.passwordMark = Objects.hashCode(passwordHash);
     }
 
     public static SignedInUser person(AppUser user, Company company) {
@@ -90,6 +94,11 @@ public final class SignedInUser implements UserDetails, CredentialsContainer, Se
 
     public boolean isApiKey() {
         return apiKey;
+    }
+
+    /** False when the password was changed between the moments these two were read. */
+    public boolean samePasswordAs(SignedInUser other) {
+        return passwordMark == other.passwordMark;
     }
 
     /** The name the audit trail records: the username, or "apikey:name" for a program. */

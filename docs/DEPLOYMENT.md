@@ -4,10 +4,11 @@ How Agentic Recon is packaged, tested and put on a public address, and why it
 is set up this way. For what the app does and every setting, see the
 [README](../README.md).
 
-**Status (23 December 2026):** the Docker setup, the server settings and the
-backup commands have been tested on a development computer. The app has **not
-been deployed yet**. The server steps in [section 4](#4-put-it-on-a-server) and
-the real HTTPS certificate get their first test then.
+**Status (31 December 2026):** the Docker setup, the server settings and the
+backup commands have been tested on a development computer. **No server is
+running**: a demo server was taken down in December to save costs. When you
+follow [section 4](#4-put-it-on-a-server) again, check the HTTPS certificate
+and AI inside Docker with care: neither has a confirmed test yet.
 
 > **Demo data only.** Don't load real customer data until every item under
 > [Before real customers](#before-real-customers) is done.
@@ -92,7 +93,7 @@ Open http://localhost:3000 and sign in as `admin`.
 
 `.github/workflows/ci.yml` runs two jobs on GitHub, at the same time:
 
-- **Backend and frontend tests:** the same as `.\mvnw.cmd test`, with a
+- **Backend and frontend tests:** the same as `.\mvnw.cmd test`, plus the browser test, with a
   throwaway PostgreSQL and Kafka.
 - **Docker images build:** both images still build.
 
@@ -212,6 +213,18 @@ Then change the admin password under **Account & access**, and set up
 
 `docker compose logs backend` should show `AI break triage is on`. AI hasn't
 been tested in Docker yet.
+
+### Step 8, optional: Slack alerts
+
+Add these to `.env` and run `docker compose up -d`:
+
+```text
+SLACK_WEBHOOK_URL=the incoming webhook's address; keep it secret
+SLACK_COMPANY=DEFAULT
+```
+
+`SLACK_COMPANY` is the code of the one company whose alerts are posted. Until it
+is set, alerts wait. Each alert links to the app at your domain.
 
 ## 5. Look after it
 

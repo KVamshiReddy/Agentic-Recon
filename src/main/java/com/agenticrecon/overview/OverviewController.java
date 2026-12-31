@@ -13,6 +13,7 @@ import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.reconciliation.ReconciliationRun;
 import com.agenticrecon.reconciliation.ReconciliationRunRepository;
 import com.agenticrecon.reconciliation.RunResponse;
+import com.agenticrecon.reconciliation.RunStatus;
 import com.agenticrecon.settlement.SettlementRecord;
 import com.agenticrecon.settlement.SettlementRecordRepository;
 import com.agenticrecon.settlement.SettlementSource;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -100,9 +102,23 @@ public class OverviewController {
                         settlement.size(),
                         settlementSource),
                 latestRun,
+                latest.isPresent() && changedSince(latest.get()),
                 openForDate,
                 byCategory,
                 breakRepository.countByCompanyIdAndStatusIn(companyId, BreakStatus.OPEN));
+    }
+
+    /** A failed run is reported as such, and one in progress has not finished reading, so only a completed run counts. */
+    private boolean changedSince(ReconciliationRun run) {
+        if (run.getStatus() != RunStatus.COMPLETED) {
+            return false;
+        }
+        Long companyId = run.getCompanyId();
+        LocalDate date = run.getTradeDate();
+        LocalDateTime started = run.getStartedAt();
+        return tradeRecordRepository.existsByCompanyIdAndTradeDateAndCreatedAtAfter(companyId, date, started)
+                || tradeRecordRepository.existsByCompanyIdAndTradeDateAndCancelledAtAfter(companyId, date, started)
+                || settlementRecordRepository.existsByCompanyIdAndTradeDateAndCreatedAtAfter(companyId, date, started);
     }
 
     @GetMapping("/settings")

@@ -110,9 +110,9 @@ public class BreakService {
     }
 
     /**
-     * An unchanged break is not news: it isn't reported again, it keeps the AI
-     * triage's note, so the AI isn't asked (and paid) twice, and it stays where
-     * a person or the triage moved it: under review, escalated or closed.
+     * An unchanged break is not news: it isn't reported again, it keeps people's
+     * notes and the AI triage's latest one, so the AI isn't asked (and paid)
+     * twice, and it stays where a person or the triage moved it: under review, escalated or closed.
      */
     private void carryOver(Break earlier, Break replacement) {
         replacement.carryOverReports(earlier);
@@ -120,13 +120,17 @@ public class BreakService {
         AuditLog triageNote = null;
         for (AuditLog entry : auditService.trail(earlier.getCompanyId(), AuditService.ENTITY_BREAK,
                 earlier.getBreakId())) {
-            if (entry.getActor().startsWith(AuditService.AGENT_ACTOR_PREFIX) && "NOTE".equals(entry.getAction())) {
+            if (!"NOTE".equals(entry.getAction())) {
+                continue;
+            }
+            if (entry.getActor().startsWith(AuditService.AGENT_ACTOR_PREFIX)) {
                 triageNote = entry;
+            } else {
+                copyNote(entry, earlier, replacement);
             }
         }
         if (triageNote != null) {
-            auditService.record(replacement.getCompanyId(), AuditService.ENTITY_BREAK, replacement.getBreakId(),
-                    "NOTE", triageNote.getActor(), carriedOver(earlier, triageNote.getDetail()));
+            copyNote(triageNote, earlier, replacement);
         }
 
         if (earlier.getStatus() != BreakStatus.DETECTED && earlier.getStatus() != replacement.getStatus()) {
@@ -136,6 +140,11 @@ public class BreakService {
             }
             transition(replacement, earlier.getStatus(), AuditService.SYSTEM_ACTOR, note);
         }
+    }
+
+    private void copyNote(AuditLog note, Break earlier, Break replacement) {
+        auditService.record(replacement.getCompanyId(), AuditService.ENTITY_BREAK, replacement.getBreakId(),
+                "NOTE", note.getActor(), carriedOver(earlier, note.getDetail()));
     }
 
     /** The note, naming the break it was written for. One carried over before already does. */

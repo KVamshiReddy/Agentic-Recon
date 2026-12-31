@@ -12,6 +12,8 @@ import java.util.List;
  * Everything the dashboard needs about one trade date, in one call.
  *
  * @param latestRun           most recent run for the date, or null if none yet
+ * @param changedSinceRun     trades or settlement changed after the latest run completed, so its
+ *                            breaks may be out of date until the date is run again
  * @param openBreaksByCategory every category, in severity order, including zeros
  * @param openBreaksAllDates  open breaks across every trade date
  */
@@ -21,6 +23,7 @@ public record OverviewResponse(
         Trades trades,
         Settlement settlement,
         @Schema(nullable = true) RunResponse latestRun,
+        boolean changedSinceRun,
         long openBreaks,
         List<CategoryCount> openBreaksByCategory,
         long openBreaksAllDates

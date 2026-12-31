@@ -71,9 +71,11 @@ class SlackAlertNotifierTest {
     }
 
     @Test
-    void postsNothingUntilACompanyIsChosen() {
-        new SlackAlertNotifier(webhook, "", "").send(alert("ACME"));
+    void anAlertWaitsUntilACompanyIsChosen() {
+        SlackAlertNotifier notifier = new SlackAlertNotifier(webhook, "", "");
 
+        // Failing keeps the alert unsent, so it is tried again once the setting is there.
+        assertThatThrownBy(() -> notifier.send(alert("ACME"))).hasMessageContaining("SLACK_COMPANY");
         assertThat(received).isEmpty();
     }
 

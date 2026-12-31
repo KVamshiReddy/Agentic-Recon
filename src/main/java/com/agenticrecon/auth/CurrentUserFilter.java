@@ -18,7 +18,7 @@ import java.io.IOException;
 /**
  * Reads the signed-in person again on every API call. The session only knows
  * who they were at sign-in: this way a new role applies at once, and disabling
- * an account ends its open sessions.
+ * an account or changing its password ends its open sessions.
  *
  * Created by SecurityConfig, not as a Spring bean, for the same reason as
  * {@link ApiKeyAuthenticationFilter}. It runs before that filter, so it only
@@ -40,7 +40,7 @@ public class CurrentUserFilter extends OncePerRequestFilter {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof SignedInUser person) {
             SignedInUser current = load(person.getUsername());
-            if (current == null || !current.isEnabled()) {
+            if (current == null || !current.isEnabled() || !current.samePasswordAs(person)) {
                 endSession(request);
             } else {
                 // A new context for this request only: the session itself is not changed.

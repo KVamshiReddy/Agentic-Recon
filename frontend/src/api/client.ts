@@ -1,4 +1,5 @@
 import createClient from 'openapi-fetch'
+import { multiply, parts, roundHalfUp } from '../lib/decimal'
 import type { components, paths } from './schema'
 
 type Schemas = components['schemas']
@@ -10,20 +11,15 @@ export type Break = Schemas['BreakResponse']
 export type AuditEntry = Schemas['AuditEntryResponse']
 export type Triage = Schemas['TriageResponse']
 export type ProposedFix = Schemas['ProposedFix']
-export type TriageDate = Schemas['TriageDateResponse']
-export type Position = Schemas['PositionView']
-export type SettlementRow = Schemas['SettlementRecordResponse']
 export type SettlementResult = Schemas['SettlementResult']
 export type SettlementPreview = Schemas['SettlementPreviewResponse']
 export type ColumnMapping = Schemas['ColumnMapping']
 export type MappingSource = SettlementPreview['mappingSource']
 export type Trade = Schemas['TradeResponse']
 export type SimulationResult = Schemas['SimulationResult']
-export type AutoResolution = Schemas['AutoResolutionResult']
 export type Profile = Schemas['ProfileResponse']
 export type UserAccount = Schemas['UserResponse']
 export type ApiKeyInfo = Schemas['ApiKeyResponse']
-export type CreatedApiKey = Schemas['CreatedApiKeyResponse']
 export type CompanyInfo = Schemas['CompanyResponse']
 export type Role = UserAccount['role']
 export type PageMeta = Schemas['PageMetadata']
@@ -201,6 +197,63 @@ export async function updateProfile(form: ProfileForm): Promise<Profile> {
     throw await problemFrom(response)
   }
   return (await response.json()) as Profile
+}
+
+export interface TradeForm {
+  fillId: string
+  userId: string
+  symbol: string
+  side: 'BUY' | 'SELL'
+  /** Plain decimal strings, sent as exact JSON numbers. */
+  shares: string
+  price: string
+  tradeDate: string
+}
+
+/** The most decimal places the ledger can store. */
+const MAX_PLACES = 18
+
+/** "007.5" is a decimal a person may type, but not a JSON number. */
+function jsonNumber(value: string): string {
+  return value.replace(/^0+(?=\d)/, '')
+}
+
+/** Records one fill. Built by hand for the same reason as updateProfile: quantities must arrive exactly as typed. */
+export async function recordTrade(form: TradeForm): Promise<Schemas['TradeIngestResponse']> {
+  const problems: string[] = []
+  if (!DECIMAL.test(form.shares)) problems.push('Shares must be a plain decimal number, like 0.25')
+  if (!DECIMAL.test(form.price)) problems.push('Price must be a plain decimal number, like 189.45')
+  if (problems.length > 0) {
+    throw new ApiError(400, 'Invalid trade', problems)
+  }
+
+  let notional = multiply(form.shares, form.price)
+  if (parts(notional).frac.length > MAX_PLACES) {
+    notional = roundHalfUp(notional, MAX_PLACES)
+  }
+  const body =
+    '{' +
+    `"fillId":${JSON.stringify(form.fillId)},` +
+    `"userId":${JSON.stringify(form.userId)},` +
+    `"symbol":${JSON.stringify(form.symbol)},` +
+    `"side":${JSON.stringify(form.side)},` +
+    `"shares":${jsonNumber(form.shares)},` +
+    `"price":${jsonNumber(form.price)},` +
+    `"notional":${jsonNumber(notional)},` +
+    `"tradeDate":${JSON.stringify(form.tradeDate)}` +
+    '}'
+
+  const response = await apiFetch(
+    new Request(`${location.origin}/api/trades`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    }),
+  )
+  if (!response.ok) {
+    throw await problemFrom(response)
+  }
+  return (await response.json()) as Schemas['TradeIngestResponse']
 }
 
 function addMapping(query: URLSearchParams, mapping: ColumnMapping | null | undefined) {
