@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +20,8 @@ public interface SettlementRecordRepository extends JpaRepository<SettlementReco
     long countByCompanyIdAndTradeDate(Long companyId, LocalDate tradeDate);
 
     boolean existsByCompanyIdAndTradeDate(Long companyId, LocalDate tradeDate);
+
+    boolean existsByCompanyIdAndTradeDateAndCreatedAtAfter(Long companyId, LocalDate tradeDate, LocalDateTime after);
 
     /**
      * A bulk delete runs immediately, before any pending inserts are flushed. A

@@ -148,6 +148,56 @@ class ReconciliationApiTest extends ApiTestSupport {
     }
 
     @Test
+    void aRerunKeepsPeoplesNotes() throws Exception {
+        String date = "2026-10-27";
+        trade(date, "AAPL", "1.00000000");
+        generateSettlement(date, "critical=1");
+        runReconciliation(date);
+        String first = breakId(date, "AAPL");
+        act(first, "notes", "Waiting for the broker");
+        act(first, "notes", "The broker answers tomorrow");
+
+        runReconciliation(date);
+        runReconciliation(date);
+
+        String prefix = "Carried over from " + first + ", unchanged in this run.\n";
+        mvc.perform(get("/api/breaks/" + breakId(date, "AAPL") + "/audit"))
+                .andExpect(jsonPath("$[?(@.action=='NOTE')].actor").value(contains("alice", "alice")))
+                .andExpect(jsonPath("$[?(@.action=='NOTE')].detail").value(contains(
+                        prefix + "Waiting for the broker", prefix + "The broker answers tomorrow")));
+    }
+
+    @Test
+    void theOverviewSaysWhenTheFiguresChangedAfterTheRun() throws Exception {
+        String date = "2026-10-28";
+        trade(date, "AAPL", "1.00000000");
+        generateSettlement(date, "");
+        expectChangedSinceRun(date, false);
+        runReconciliation(date);
+        expectChangedSinceRun(date, false);
+
+        trade(date, "MSFT", "5.00000000");
+        expectChangedSinceRun(date, true);
+        runReconciliation(date);
+        expectChangedSinceRun(date, false);
+
+        mvc.perform(post("/api/trades/fill_MSFT_5.00000000_" + date + "/cancel?tradeDate=" + date)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Booked twice\"}"))
+                .andExpect(status().isOk());
+        expectChangedSinceRun(date, true);
+        runReconciliation(date);
+        expectChangedSinceRun(date, false);
+
+        uploadSettlement(date, "AAPL,1.00");
+        expectChangedSinceRun(date, true);
+    }
+
+    private void expectChangedSinceRun(String date, boolean expected) throws Exception {
+        mvc.perform(get("/api/overview?tradeDate=" + date))
+                .andExpect(jsonPath("$.changedSinceRun").value(expected));
+    }
+
+    @Test
     void aClosedBreakComesBackWhenItsFiguresChange() throws Exception {
         String date = "2026-10-21";
         trade(date, "AAPL", "1.00000000");

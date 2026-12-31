@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { group, isNegative, isZero, roundDecimal, roundHalfUp, signed, splitAtSettlement, subtract } from './decimal'
+import { group, isNegative, isZero, multiply, roundDecimal, roundHalfUp, signed, splitAtSettlement, subtract } from './decimal'
 
 describe('splitAtSettlement', () => {
   it('splits an 8dp ledger figure at 2dp', () => {
@@ -85,5 +85,13 @@ describe('subtract', () => {
   it('is exact at the given precision', () => {
     expect(subtract('0.26392188', '0.26', 8)).toBe('0.00392188')
     expect(subtract('7.5', '8', 4)).toBe('-0.5000')
+  })
+})
+
+describe('multiply', () => {
+  it('is exact', () => {
+    expect(multiply('0.26392188', '189.45')).toBe('50.0000001660')
+    expect(multiply('0.1', '3')).toBe('0.3')
+    expect(multiply('2', '3')).toBe('6')
   })
 })

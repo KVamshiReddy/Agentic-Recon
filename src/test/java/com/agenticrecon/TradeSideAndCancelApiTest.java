@@ -1,11 +1,17 @@
 package com.agenticrecon;
 
+import com.agenticrecon.audit.AuditLog;
+import com.agenticrecon.audit.AuditService;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,6 +24,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class TradeSideAndCancelApiTest extends ApiTestSupport {
+
+    @Autowired
+    private AuditService auditService;
 
     @Test
     void sellsAreSubtractedFromThePosition() throws Exception {
@@ -62,6 +71,19 @@ class TradeSideAndCancelApiTest extends ApiTestSupport {
         mvc.perform(post("/api/runs?tradeDate=" + date))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.breaksDetected").value(0));
+    }
+
+    @Test
+    void aFillAPersonAddsIsAudited() throws Exception {
+        fill("2026-08-18", "by_hand", "AAPL", "BUY", "1.00000000").andExpect(status().isCreated());
+        // Sent again: nothing is recorded, so nothing is audited.
+        fill("2026-08-18", "by_hand", "AAPL", "BUY", "1.00000000").andExpect(status().isOk());
+
+        List<AuditLog> trail = auditService.trail(signedIn(ADMIN).companyId(), AuditService.ENTITY_TRADE, "by_hand");
+        assertThat(trail).hasSize(1);
+        assertThat(trail.get(0).getAction()).isEqualTo("RECORDED");
+        assertThat(trail.get(0).getActor()).isEqualTo(ADMIN);
+        assertThat(trail.get(0).getDetail()).contains("2026-08-18").contains("BUY 1").contains("AAPL");
     }
 
     @Test

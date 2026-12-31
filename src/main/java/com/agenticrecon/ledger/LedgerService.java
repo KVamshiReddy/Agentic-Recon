@@ -89,6 +89,17 @@ public class LedgerService {
         return RecordResult.RECORDED;
     }
 
+    /** Records a fill a person typed in, and who did it. */
+    public RecordResult recordByHand(TradeEvent event, String actor) {
+        RecordResult result = record(event);
+        if (result == RecordResult.RECORDED) {
+            auditService.record(event.companyId(), AuditService.ENTITY_TRADE, event.fillId(), "RECORDED", actor,
+                    "trade date " + event.tradeDate() + ": " + event.side() + " " + event.shares().toPlainString()
+                            + " " + event.symbol() + " at " + event.price().toPlainString());
+        }
+        return result;
+    }
+
     /**
      * Cancels a fill: it stays in the ledger, marked with who, when and why, and
      * stops counting towards the position. A fill is cancelled at most once;

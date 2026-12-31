@@ -37,6 +37,7 @@ public class AuthController {
     private final SecurityContextRepository securityContextRepository;
     private final CsrfTokenRepository csrfTokenRepository;
     private final UserService userService;
+    private final AppUserDetailsService userDetailsService;
 
     /** Who is signed in: a person, or a program using an API key. 401 when nobody is. */
     @GetMapping("/me")
@@ -89,15 +90,25 @@ public class AuthController {
         SecurityContextHolder.clearContext();
     }
 
-    /** Changes the signed-in person's own password. */
+    /** Changes the signed-in person's own password. This session goes on, their others end. */
     @PostMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changePassword(@AuthenticationPrincipal SignedInUser user,
-                               @Valid @RequestBody ChangePasswordRequest body) {
+                               @Valid @RequestBody ChangePasswordRequest body, HttpServletRequest request,
+                               HttpServletResponse response) {
         if (user.isApiKey()) {
             throw new UnauthorizedException("An API key has no password");
         }
         userService.changeOwnPassword(user, body.currentPassword(), body.newPassword());
+
+        // The session must know the person with their new password, or it would end too.
+        SignedInUser updated = (SignedInUser) userDetailsService.loadUserByUsername(user.getUsername());
+        updated.eraseCredentials();
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                updated, null, updated.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        securityContextRepository.saveContext(context, request, response);
     }
 
 }

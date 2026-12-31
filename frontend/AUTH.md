@@ -33,7 +33,7 @@ When the database has no users, the app creates the platform admin in the
 | `GET /api/auth/me` | `200` who is signed in, `401` nobody |
 | `POST /api/auth/login` | `{"username","password"}` → `200` user and a session cookie (`HttpOnly`, `SameSite=Lax`); `401` wrong password or disabled account |
 | `POST /api/auth/logout` | `204`, ends the session |
-| `POST /api/auth/password` | `{"currentPassword","newPassword"}` → `204` |
+| `POST /api/auth/password` | `{"currentPassword","newPassword"}` → `204`; the person's other sessions end |
 | `/api/admin/users`, `/api/admin/api-keys` | people and keys of the admin's company (ADMIN) |
 | `/api/admin/companies` | companies (platform admin) |
 

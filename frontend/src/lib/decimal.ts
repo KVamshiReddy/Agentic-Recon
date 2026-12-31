@@ -154,3 +154,10 @@ export function roundHalfUp(value: string, places: number): string {
 export function subtract(a: string, b: string, places: number): string {
   return fromUnits(toUnits(a, places) - toUnits(b, places), places)
 }
+
+/** a times b, exactly: the result has as many decimal places as both together. */
+export function multiply(a: string, b: string): string {
+  const placesA = parts(a).frac.length
+  const placesB = parts(b).frac.length
+  return fromUnits(toUnits(a, placesA) * toUnits(b, placesB), placesA + placesB)
+}

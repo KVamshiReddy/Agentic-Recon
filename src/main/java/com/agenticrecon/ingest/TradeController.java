@@ -50,11 +50,16 @@ public class TradeController {
     private final ProfileService profileService;
     private final ReconciliationRunRepository runRepository;
 
-    /** Record one fill. 201 when written, 200 when it was already in the ledger. */
+    /** Record one fill. 201 when written, 200 when it was already in the ledger. A person's is audited. */
     @PostMapping
     public ResponseEntity<TradeIngestResponse> record(@AuthenticationPrincipal SignedInUser user,
                                                       @Valid @RequestBody TradeRequest request) {
-        RecordResult result = ledgerService.record(request.toEvent(user.companyId()));
+        RecordResult result;
+        if (user.isApiKey()) {
+            result = ledgerService.record(request.toEvent(user.companyId()));
+        } else {
+            result = ledgerService.recordByHand(request.toEvent(user.companyId()), user.actor());
+        }
         HttpStatus status = result == RecordResult.RECORDED ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status)
                 .body(new TradeIngestResponse(request.fillId(), request.tradeDate(), result));

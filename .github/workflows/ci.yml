@@ -1,4 +1,4 @@
-# Runs on every push: all the tests, and a build of both Docker images.
+# Runs on every push: all the tests, one of them in a real browser, and a build of both Docker images.
 name: CI
 
 on:
@@ -21,7 +21,12 @@ jobs:
           java-version: 21
           cache: maven
       # Testcontainers uses the runner's Docker for PostgreSQL and Kafka.
-      - run: sh mvnw -B test
+      - run: sh mvnw -B package
+      # The browser test drives the jar that was just built.
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run e2e
+        working-directory: frontend
 
   images:
     name: Docker images build

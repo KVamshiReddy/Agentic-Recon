@@ -37,12 +37,16 @@ public class SlackAlertNotifier implements AlertNotifier {
         this.company = company.trim();
         this.publicUrl = publicUrl.trim().replaceAll("/+$", "");
         if (this.company.isEmpty()) {
-            log.warn("SLACK_WEBHOOK_URL is set but SLACK_COMPANY is not, so nothing is posted to Slack");
+            log.warn("SLACK_WEBHOOK_URL is set but SLACK_COMPANY is not, so alerts wait until it is");
         }
     }
 
     @Override
     public void send(OperationsAlert alert) {
+        if (company.isEmpty()) {
+            // Not delivered, so the alert is kept and tried again at the next check.
+            throw new IllegalStateException("SLACK_COMPANY is not set");
+        }
         if (!company.equalsIgnoreCase(alert.companyCode())) {
             return;
         }

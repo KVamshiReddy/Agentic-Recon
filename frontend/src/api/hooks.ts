@@ -6,6 +6,7 @@ import {
   unwrap,
   unwrapEmpty,
   previewSettlement,
+  recordTrade,
   updateProfile,
   uploadSettlement,
   type AuditEntry,
@@ -20,8 +21,6 @@ import {
 } from './client'
 import type { RoundingRule } from '../lib/decimal'
 import { DEFAULT_PRECISION, type Precision } from '../lib/precision'
-
-export const OPEN_STATUSES: BreakStatus[] = ['DETECTED', 'UNDER_REVIEW', 'ESCALATED']
 
 // ---------------------------------------------------------------- queries
 
@@ -220,6 +219,20 @@ export function useSimulateTrades(options?: { quiet?: boolean }) {
   )
 }
 
+/** Adds one fill by hand: one that is missing, or the right version of a cancelled one. */
+export function useRecordTrade() {
+  const client = useQueryClient()
+  // Errors are shown inline in the form, not as a toast.
+  return useMutation({
+    mutationFn: recordTrade,
+    onSuccess: (r) => {
+      void client.invalidateQueries()
+      if (r.result === 'DUPLICATE') toast.warning(`${r.fillId} is already recorded on this date, so nothing was added`)
+      else toast.success(`${r.fillId} added`)
+    },
+  })
+}
+
 /** Cancel one fill: it stays listed, marked cancelled, and stops counting. */
 export function useCancelTrade() {
   return useWrite(
@@ -315,7 +328,14 @@ export function useAutoResolve() {
   )
 }
 
-export type BreakAction = 'review' | 'escalate' | 'close'
+export type BreakAction = 'note' | 'review' | 'escalate' | 'close'
+
+const ACTION_DONE: Record<BreakAction, string> = {
+  note: 'note added',
+  review: 'under review',
+  escalate: 'escalated',
+  close: 'closed',
+}
 
 export function useBreakAction() {
   return useWrite(
@@ -323,6 +343,8 @@ export function useBreakAction() {
       const body = { note: v.note }
       const params = { path: { breakId: v.breakId } }
       switch (v.action) {
+        case 'note':
+          return unwrap(api.POST('/api/breaks/{breakId}/notes', { params, body }))
         case 'review':
           return unwrap(api.POST('/api/breaks/{breakId}/review', { params, body }))
         case 'escalate':
@@ -332,8 +354,7 @@ export function useBreakAction() {
       }
     },
     {
-      success: (b, v) =>
-        `${b.symbol}: ${v.action === 'review' ? 'under review' : v.action === 'escalate' ? 'escalated' : 'closed'}`,
+      success: (b, v) => `${b.symbol}: ${ACTION_DONE[v.action]}`,
     },
   )
 }
