@@ -15,7 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Break lifecycle: recording what a run detected, superseding stale breaks,
@@ -30,6 +32,8 @@ import java.util.List;
 @RequiredArgsConstructor
 @Slf4j
 public class BreakService {
+
+    private static final String CARRIED_OVER = "Carried over from ";
 
     private final BreakRepository breakRepository;
     private final BreakClassifier classifier;
@@ -55,12 +59,26 @@ public class BreakService {
      * Retires breaks that earlier runs left open for the same trade date. The new
      * run's findings replace them, so the open queue never shows the same
      * discrepancy twice. Closed and auto-resolved breaks are history and stay as they are.
+     *
+     * When the new run finds exactly the same discrepancy, what was already done
+     * about it is carried over (see {@link #carryOver}).
+     *
+     * @param newBreaks the new run's breaks, already recorded
      */
     @Transactional
-    public int supersedeOpenBreaks(Long companyId, LocalDate tradeDate, String newRunId) {
+    public int supersedeOpenBreaks(Long companyId, LocalDate tradeDate, String newRunId,
+                                   List<Break> newBreaks) {
+        Map<String, Break> newBySymbol = new HashMap<>();
+        for (Break b : newBreaks) {
+            newBySymbol.put(b.getSymbol(), b);
+        }
         List<Break> stale = breakRepository.findByCompanyIdAndTradeDateAndStatusInAndRunIdNot(
                 companyId, tradeDate, BreakStatus.OPEN, newRunId);
         for (Break b : stale) {
+            Break replacement = newBySymbol.get(b.getSymbol());
+            if (replacement != null && replacement.sameDiscrepancyAs(b)) {
+                carryOver(b, replacement);
+            }
             transition(b, BreakStatus.SUPERSEDED, AuditService.SYSTEM_ACTOR,
                     "Superseded by run " + newRunId);
         }
@@ -68,6 +86,39 @@ public class BreakService {
             log.info("Superseded {} open breaks for {} (new run {})", stale.size(), tradeDate, newRunId);
         }
         return stale.size();
+    }
+
+    /**
+     * An unchanged break is not news: it isn't reported as ageing again, and it
+     * keeps the AI triage's note, so the AI isn't asked (and paid) twice. If the
+     * triaged break was escalated, the new one is too, because the triage that
+     * would have escalated it won't run again.
+     */
+    private void carryOver(Break earlier, Break replacement) {
+        replacement.carryOverAgeingReport(earlier);
+
+        AuditLog triageNote = null;
+        for (AuditLog entry : auditService.trail(earlier.getCompanyId(), AuditService.ENTITY_BREAK,
+                earlier.getBreakId())) {
+            if (entry.getActor().startsWith(AuditService.AGENT_ACTOR_PREFIX) && "NOTE".equals(entry.getAction())) {
+                triageNote = entry;
+            }
+        }
+        if (triageNote == null) {
+            return;
+        }
+
+        String note = triageNote.getDetail();
+        // A note carried over before already names the break it was written for.
+        if (!note.startsWith(CARRIED_OVER)) {
+            note = CARRIED_OVER + earlier.getBreakId() + ", unchanged in this run.\n" + note;
+        }
+        auditService.record(replacement.getCompanyId(), AuditService.ENTITY_BREAK, replacement.getBreakId(),
+                "NOTE", triageNote.getActor(), note);
+        if (earlier.getStatus() == BreakStatus.ESCALATED && replacement.getStatus() != BreakStatus.ESCALATED) {
+            transition(replacement, BreakStatus.ESCALATED, AuditService.SYSTEM_ACTOR,
+                    "Still escalated: unchanged since " + earlier.getBreakId());
+        }
     }
 
     /**

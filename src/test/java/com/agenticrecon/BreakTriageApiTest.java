@@ -187,6 +187,53 @@ class BreakTriageApiTest extends ApiTestSupport {
     }
 
     @Test
+    void aRerunKeepsTheTriageOfAnUnchangedBreak() throws Exception {
+        String date = "2026-11-25";
+        String breakId = breakFor(date, "tolerance=1", "TOLERANCE_EXCEEDED");
+        mvc.perform(post("/api/breaks/" + breakId + "/triage")).andExpect(status().isOk());
+        int before = calls.get();
+
+        // Twice, so the note is also carried on from a break that got it from an earlier one.
+        runReconciliation(date);
+        runReconciliation(date);
+
+        String page = json(mvc.perform(get("/api/breaks?open=true&tradeDate=" + date
+                + "&category=TOLERANCE_EXCEEDED")));
+        String newBreakId = JsonPath.read(page, "$.content[0].breakId");
+        String newStatus = JsonPath.read(page, "$.content[0].status");
+        assertThat(newBreakId).isNotEqualTo(breakId);
+        assertThat(newStatus).isEqualTo("ESCALATED");
+
+        String audit = json(mvc.perform(get("/api/breaks/" + newBreakId + "/audit")));
+        List<String> notes = JsonPath.read(audit, "$[?(@.action == 'NOTE')].detail");
+        assertThat(notes).hasSize(1);
+        assertThat(notes.get(0)).startsWith("Carried over from " + breakId).contains("Fake cause")
+                .containsOnlyOnce("Carried over");
+
+        mvc.perform(post("/api/breaks/triage?tradeDate=" + date))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.triaged.length()").value(0))
+                .andExpect(jsonPath("$.skippedAlreadyTriaged").value(1));
+        assertThat(calls.get()).isEqualTo(before);
+    }
+
+    @Test
+    void aRerunDropsTheTriageOfABreakThatChanged() throws Exception {
+        String date = "2026-11-27";
+        String breakId = breakFor(date, "critical=1", "CRITICAL");
+        mvc.perform(post("/api/breaks/" + breakId + "/triage")).andExpect(status().isOk());
+        String symbol = JsonPath.read(json(mvc.perform(get("/api/breaks/" + breakId))), "$.symbol");
+
+        trade(date, symbol, "7.00000000");
+        runReconciliation(date);
+
+        mvc.perform(post("/api/breaks/triage?tradeDate=" + date))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.triaged.length()").value(1))
+                .andExpect(jsonPath("$.skippedAlreadyTriaged").value(0));
+    }
+
+    @Test
     void settingsSayTheAiIsOn() throws Exception {
         mvc.perform(get("/api/settings")).andExpect(jsonPath("$.aiEnabled").value(true));
     }

@@ -178,7 +178,7 @@ The log then shows `AI column suggestions are on`, `AI break triage is on` and `
 Docker Desktop must be running. The tests start their own throwaway PostgreSQL and Kafka in Docker and never touch your database or broker.
 
 ```powershell
-.\mvnw.cmd test                                      # 150 backend + 38 frontend tests
+.\mvnw.cmd test                                      # 157 backend + 38 frontend tests
 .\mvnw.cmd test "-Dskip.npm" "-Dskip.installnodenpm" # backend only, faster
 ```
 
@@ -446,7 +446,7 @@ Without a preview (`curl`, scripts), `POST /api/settlements/upload` reads saved 
 | | Closed | Effect |
 |---|---|---|
 | **Exchange holidays** (NYSE, Nasdaq) | New Year's Day, Martin Luther King Jr. Day, Washington's Birthday, Good Friday, Memorial Day, Juneteenth, Independence Day, Labor Day, Thanksgiving, Christmas. A Saturday holiday closes the Friday before (except New Year's Day), a Sunday one the Monday after. | Not a trade date: fills and runs for it are refused |
-| **Settlement holidays** (Federal Reserve bank holidays, plus Good Friday) | The same, plus **Columbus Day** and **Veterans Day**. A Sunday holiday moves to Monday; a Saturday one doesn't move. | Skipped by T+1. On Columbus Day the market trades, but Friday's and Monday's trades both settle on Tuesday |
+| **Settlement holidays** (nothing settles at NSCC) | The same, plus **Columbus Day** and **Veterans Day**. Of those two, one on a Sunday moves to Monday; one on a Saturday doesn't move. | Skipped by T+1, including the Friday before a Saturday holiday, when the banks are open but NSCC settles nothing (trades of Thu 2 Jul 2026 settled on Mon 6 Jul). On Columbus Day the market trades, but Friday's and Monday's trades both settle on Tuesday |
 
 Only one-off closures, which no rule can predict, are set in `application.yml`:
 
@@ -458,8 +458,6 @@ reconciliation:
 ```
 
 Check the exchange's and DTC's holiday notices once a year: the rules match the published calendar through 2028 (tested), but a one-off closure is only known when it is announced.
-
-> **Open question, to verify with DTC:** when a holiday falls on a Saturday, the exchange closes the Friday before (Fri 3 Jul 2026, Fri 24 Dec 2027) but the banks stay open. The app assumes trades still **settle** on that Friday. If DTC doesn't settle then, add those dates to `extra-settlement-closures` (or a rule in `UsMarketHolidays.bankObserved`). The code carries a `TODO(verify with DTC)` at that spot.
 
 Precision, rounding and thresholds live in each company's **reconciliation profile**, stored in the database (table `reconciliation_profiles`). A new company starts with the defaults below. Read it with `GET /api/profile`; an admin changes it on the Profile page or with `PUT /api/profile`:
 
@@ -522,7 +520,7 @@ A person opens a break and clicks **Ask AI to triage**, or clicks **Triage this 
 
 **Sensitive data, and why it runs only when a person asks:**
 
-- Every triage sends data to Amazon Bedrock and costs money, so it is started by a person (`OPERATOR` or `ADMIN`), never by an API key, and never automatically after a run. *Triage this date* handles at most 10 breaks per click, skips breaks it has already triaged, and stops at the first AI failure.
+- Every triage sends data to Amazon Bedrock and costs money, so it is started by a person (`OPERATOR` or `ADMIN`), never by an API key, and never automatically after a run. *Triage this date* handles at most 10 breaks per click, skips breaks it has already triaged (a rerun that finds the same break again keeps its note and escalation), and stops at the first AI failure.
 - Only what the triage needs is sent: the symbol, quantities, prices, fill ids, dates and the break's history. **Not sent:** the client user ids on the fills, the company's name, or people's usernames (the history says "a person" instead).
 - Amazon Bedrock doesn't use prompts to train models and doesn't share them with the model's provider. The calls stay in your AWS account's region (`BEDROCK_REGION`).
 - Tool results are given to the model as data, and the model is told to ignore any instructions inside them.
@@ -602,10 +600,10 @@ Health checks and metrics come from Spring Boot Actuator on a **port of their ow
 
 **The operations check** runs every minute (`MONITORING_INTERVAL`) over every company. It refreshes the gauges and raises an alert for:
 
-- each run that ended **FAILED** since the last check, including runs cut off by a restart;
-- breaks still **open more than 2 trading days** (`BREAK_AGEING_DAYS`) after their trade date. Each break is reported once, when it starts ageing, not at every check (after a restart, once more).
+- each run that ended **FAILED**, including runs cut off by a restart;
+- breaks still **open more than 2 trading days** (`BREAK_AGEING_DAYS`) after their trade date. Each break is reported once, when it starts ageing, not at every check. A rerun that finds the same break again doesn't report it again.
 
-Alerts are written to the log as warnings, starting `ALERT RUN_FAILED [ACME]` or `ALERT BREAKS_AGEING [ACME]`. Each alert goes to every `AlertNotifier` bean (`monitoring/AlertNotifier.java`), so Slack or e-mail is one more class. `MONITORING_CHECKS=false` stops the check; the counters still count.
+Alerts are written to the log as warnings, starting `ALERT RUN_FAILED [ACME]` or `ALERT BREAKS_AGEING [ACME]`. Each alert goes to every `AlertNotifier` bean (`monitoring/AlertNotifier.java`), so Slack or e-mail is one more class. What was reported is kept in the database, so a restart repeats nothing, and an alert that couldn't be delivered is tried again at the next check. `MONITORING_CHECKS=false` stops the check; the counters still count.
 
 Prometheus alert rules to start from:
 
@@ -702,7 +700,7 @@ src/main/resources/
 │                     the "h2" profile at the end of the file
 └── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
                      V3__companies_users_tenancy.sql, V4__settlement_column_mappings.sql,
-                     V5__trade_side_and_cancels.sql
+                     V5__trade_side_and_cancels.sql, V6__alert_reporting.sql
 
 src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest

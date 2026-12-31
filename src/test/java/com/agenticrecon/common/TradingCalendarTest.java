@@ -72,6 +72,12 @@ class TradingCalendarTest {
     }
 
     @Test
+    void nothingSettlesOnTheFridayBeforeASaturdayHoliday() {
+        // Independence Day 2026 is a Saturday, observed on Friday 3 July.
+        assertThat(calendar.settlementDateFor(LocalDate.of(2026, 7, 2))).isEqualTo(LocalDate.of(2026, 7, 6));
+    }
+
+    @Test
     void theCalendarDoesNotRunOut() {
         // Thanksgiving 2035: Thursday 22 November.
         assertThat(calendar.isTradingDay(LocalDate.of(2035, 11, 22))).isFalse();
