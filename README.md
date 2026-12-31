@@ -1,6 +1,15 @@
 # Agentic Recon
 
-A reconciliation engine for fractional-share trading. It compares an 8-decimal internal ledger against a 2-decimal T+1 settlement file, sorts every discrepancy by severity, resolves the provably harmless ones, and leaves an audit trail for the rest. It is the base layer for an agentic resolution stack.
+A broker's own records and the clearing house's rarely match exactly. This app finds every difference in a fractional-share ledger, and has an AI agent explain the serious ones. When the app can prove a fix, a person approves it and the break clears.
+
+1. **Find:** the engine compares an 8-decimal ledger with a 2-decimal settlement file and sorts each difference by severity. Harmless rounding resolves itself.
+2. **Explain:** for new serious breaks, the agent looks at the fills, the settlement and the history. A Slack message says what broke and what it thinks happened.
+3. **Fix:** a duplicate fill, or one on the wrong date, comes with a proposed fix the app has checked against the figures. A person approves it.
+4. **Prove:** the app reconciles again, and the break is gone. The audit trail shows who did what, and why.
+
+**How often is the agent right?** It named the right cause for **29 of 30** breaks with planted causes: see the [scorecard](docs/SCORECARD.md) and [how it got there](#how-good-is-it).
+
+**What the agent can't do:** change the ledger, close a break, or propose a fix of its own. It reads and advises; plain code does the arithmetic, and people decide.
 
 **Stack:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Spring AI (Amazon Bedrock) · Spring for Apache Kafka · Spring Boot Actuator + Micrometer (Prometheus) · Flyway · PostgreSQL (H2 as an optional fallback) · Bean Validation · springdoc-openapi · JUnit 5 · Testcontainers · Docker
 **Frontend:** React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS · types generated from the OpenAPI spec
@@ -311,7 +320,7 @@ The UI in `frontend/` is bundled into the jar by the Maven build, so the app ser
 | **Guided tour** | The demo, one step at a time: record trades, load a settlement file with chosen problems, reconcile, then open a break. Each step explains its result with the real numbers |
 | **Dashboard** | One sentence saying where the selected date stands and what to do next, the three daily steps, and the latest run's results |
 | **Positions** | Every symbol's ledger position next to its settled position, each at the profile's precision, with the digits settlement drops highlighted and each difference classified |
-| **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked. With AI on: **Ask AI to triage** on a break, and **Triage this date with AI** for the whole date |
+| **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked. A break the app knows how to fix shows a **Proposed fix** to approve. With AI on: **Ask AI to triage** on a break, and **Triage this date with AI** for the whole date |
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV. The file is previewed first: which column is which (recognised, saved, or suggested by AI), the first rows and every invalid line, by line number. Change any column, then load |
 | **Trades** | Simulate fills, browse the ledger with each fill's side, and cancel a fill booked by mistake |
@@ -402,6 +411,8 @@ POST /api/breaks/{breakId}/notes                  body: {"note": "..."}   adds t
 POST /api/breaks/{breakId}/review                 body: {"note": "..."}
 POST /api/breaks/{breakId}/escalate
 POST /api/breaks/{breakId}/close                  people and OPERATOR keys only, never AGENT keys
+GET  /api/breaks/{breakId}/fixes                  ledger changes that would clear the break, often none
+POST /api/breaks/{breakId}/fixes/approve          make one of them and reconcile again. People only
 POST /api/breaks/{breakId}/triage                 AI triage of one open break: note, maybe escalate. People only
 POST /api/breaks/triage?tradeDate=                AI triage of the date's open tolerance, critical and missing
                                                   breaks not triaged yet, up to 10 per call. People only
@@ -500,6 +511,7 @@ To turn it on:
 | `BEDROCK_REGION` | `us-east-1` | region the calls go to. Not every region offers every model |
 | `BEDROCK_MODEL` | `qwen.qwen3-coder-next` | Bedrock model or inference profile id. Any model with the Converse API works |
 | `TRIAGE_MAX_BREAKS` | `10` | breaks triaged by one *Triage this date* click |
+| `AUTO_TRIAGE_BREAKS` | `3` | new serious breaks the AI looks into by itself after each run; `0` turns that off |
 
 The log says `AI column suggestions are on` and `AI break triage is on` at startup. Each column suggestion is one call of at most 2,000 output tokens, with a 30-second timeout. A failed or unusable answer never blocks an upload: the person picks the columns instead. Setting a monthly budget alarm in AWS Billing is worth it.
 
@@ -507,25 +519,56 @@ The log says `AI column suggestions are on` and `AI break triage is on` at start
 
 A person opens a break and clicks **Ask AI to triage**, or clicks **Triage this date with AI** on the Breaks page. The AI (an agent with tools) checks the break and answers with a likely cause, the figures it used, a next step, a confidence (low, medium, high), and whether someone more senior should decide.
 
-**What it may look at:** read-only tools, each fixed to the one break being triaged. It can't ask for another break, symbol, date or company.
+**What it may look at:** read-only tools, each fixed to the one break being triaged. It can't ask for another break, symbol or company.
 
 | Tool | What it returns |
 |---|---|
 | `ledgerFills` | the symbol's fills that day, with totals worked out in Java: ledger total, that total rounded once, the total if each fill is rounded separately, and fills that look like duplicates |
 | `settlement` | what was settled for the symbol, whether settlement was loaded for the date, how many symbols it covers, file or simulated |
 | `earlierBreaksForSymbol` | up to 10 earlier breaks for the symbol, to tell a one-off from a pattern |
+| `checkedFixes` | the [proposed fixes](#proposed-fixes) for the break, already checked by the app |
 | `history` | the break's audit trail |
 
-**What it may change:** it always adds a note, and it escalates the break when it recommends that. It never closes a break and never moves one out of *Escalated*: a person makes the final call. Its note and escalation carry the actor `agent:triage` in the audit trail, and the note names the person who asked for it.
+**What it may change:** it always adds a note, and it escalates the break when it recommends that. It never closes a break and never moves one out of *Escalated*: a person makes the final call. Its note and escalation carry the actor `agent:triage` in the audit trail, and the note says who asked for it.
 
-**Sensitive data, and why it runs only when a person asks:**
+**Sensitive data and cost:**
 
-- Every triage sends data to Amazon Bedrock and costs money, so it is started by a person (`OPERATOR` or `ADMIN`), never by an API key, and never automatically after a run. *Triage this date* handles at most 10 breaks per click, skips breaks it has already triaged (a rerun that finds the same break again keeps its note and escalation), and stops at the first AI failure.
+- Every triage sends data to Amazon Bedrock and costs money, so it is limited. A person (`OPERATOR` or `ADMIN`) starts it, never an API key. The app itself starts it only for a run's new serious breaks, at most 3 per run, largest first (`AUTO_TRIAGE_BREAKS`), in every company; the [alert](#monitoring) then says what it found. *Triage this date* handles at most 10 breaks per click, skips breaks it has already triaged (a rerun that finds the same break again keeps its note and escalation), and stops at the first AI failure.
 - Only what the triage needs is sent: the symbol, quantities, prices, fill ids, dates and the break's history. **Not sent:** the client user ids on the fills, the company's name, or people's usernames (the history says "a person" instead).
 - Amazon Bedrock doesn't use prompts to train models and doesn't share them with the model's provider. The calls stay in your AWS account's region (`BEDROCK_REGION`).
 - Tool results are given to the model as data, and the model is told to ignore any instructions inside them.
 
 **Limits:** at most 6 rounds of tool calls per break (`app.triage.max-tool-rounds`); then it stops and records nothing. A failed call or an unreadable answer records nothing either: the person sees why and can try again. The model does no arithmetic: the tools hand it the totals.
+
+**Checked against the figures:** the agent also names one of six causes, and plain code checks that it is possible. *A fill is missing from our ledger* can't be true when our ledger has more than was settled. An impossible answer is sent back once with the reason; if the second is impossible too, nothing is recorded.
+
+#### How good is it?
+
+[`docs/SCORECARD.md`](docs/SCORECARD.md) scores the real model on 30 breaks with planted causes, five of each kind. They are made up and clear-cut, so expect less on messy real ones.
+
+| Version | Right cause |
+|---|---|
+| First | 25 of 30 |
+| The direction of the difference given in words | 26 of 30 |
+| Impossible causes sent back | 29 and 28 of 30 (two runs) |
+| Answers that overlook a proven fix sent back | 29 of 30 |
+
+The changes were made after seeing the misses, on the same 30 breaks, so the later scores are a little flattering. In the first version all five misses were breaks it couldn't explain: it named a cause instead of saying *unknown*.
+
+To score it again after changing the prompt, the tools or the model (needs Docker and AWS credentials, and makes 30 paid AI conversations):
+
+```powershell
+.\mvnw.cmd test "-Dtest=TriageScorecard"
+```
+
+### Proposed fixes
+
+An open break shows a **proposed fix** when plain arithmetic, not the AI, proves one:
+
+- **Cancel a duplicate:** two fills of the same client have the same side, shares and price, and cancelling the later one clears the break.
+- **Move a trade date:** taking a fill off one date and adding it to another, up to 3 trading days away, clears an open break on both.
+
+A person (`OPERATOR` or `ADMIN`, never an API key) approves it. The app works the fix out again, refuses it if anything changed meanwhile, makes the change in one transaction, and reconciles the dates again. The old fill stays listed as cancelled, and the break's audit trail records the approval. If the new run doesn't finish, the fix stands and the date has to be run again.
 
 ### Kafka ingestion
 
@@ -601,7 +644,7 @@ Health checks and metrics come from Spring Boot Actuator on a **port of their ow
 **The operations check** runs every minute (`MONITORING_INTERVAL`) over every company. It refreshes the gauges and raises an alert for:
 
 - each run that ended **FAILED**, including runs cut off by a restart;
-- each run that found **serious breaks** (critical, or missing on one side): one alert with the ten largest. After a rerun, only new or changed breaks are reported;
+- each run that found **serious breaks** (critical, or missing on one side): one alert with the ten largest, and the AI's suggestion for the largest three when AI is on. After a rerun, only new or changed breaks are reported;
 - breaks still **open more than 2 trading days** (`BREAK_AGEING_DAYS`) after their trade date. Each break is reported once, when it starts ageing, not at every check. A rerun that finds the same break again doesn't report it again.
 
 Alerts are written to the log as warnings, starting `ALERT RUN_FAILED [ACME]`, `ALERT SERIOUS_BREAKS [ACME]` or `ALERT BREAKS_AGEING [ACME]`. Each alert goes to every `AlertNotifier` bean (`monitoring/AlertNotifier.java`), so e-mail would be one more class. What was reported is kept in the database, so a restart repeats nothing, and an alert that couldn't be delivered is tried again at the next check. `MONITORING_CHECKS=false` stops the check; the counters still count.
@@ -653,18 +696,15 @@ Whichever you choose, set a monthly budget alarm in AWS Billing, and keep `BEDRO
 
 ---
 
-## Roadmap
+## If this became a product
 
-These are deliberately left to build by hand, as learning projects. The code has seams ready for each.
+Left out on purpose. The app does one thing from start to finish; these are what a real customer would need next.
 
-- **Resilience:** retry and circuit breaking around REST ledger writes and runs (the Kafka path already retries and has a dead-letter topic).
-- **Monitoring, next steps:** a Grafana dashboard, the ageing limit per company in the profile. Metrics, health checks and the operations check are built: see [Monitoring](#monitoring).
-- **Notifications:** post escalations, including the AI triage's, to Slack, and alerts by e-mail.
-- **Automatic triage:** an optional setting to triage new serious breaks after each run, once the cost and the data sent are acceptable for a company.
-- **Frontend:** an operations view over open breaks.
-- **Positions carried over from day to day:** compare against clearing-house holdings files, not just one day's activity. Plan: [`docs/POSITIONS-PLAN.md`](docs/POSITIONS-PLAN.md).
-- **PostgreSQL partitioning:** range-partition `trade_records` by `trade_date` once volumes grow.
-- **Sign-in hardening:** lock an account after repeated wrong passwords (nginx already limits attempts per address), sign-in through an external provider (OIDC), and shared sessions for more than one app instance. See [`frontend/AUTH.md`](frontend/AUTH.md).
+- **Holdings files:** positions carried over from day to day, not just one day's activity. Plan: [`docs/POSITIONS-PLAN.md`](docs/POSITIONS-PLAN.md).
+- **Accounts and cash:** reconciling per account, and checking amounts as well as shares.
+- **Sign-in hardening:** locking an account after repeated wrong passwords (nginx already limits attempts per address), and sign-in through an external provider. See [`frontend/AUTH.md`](frontend/AUTH.md).
+- **Scale:** a volume test, partitioning `trade_records` by date, and more than one app instance.
+- **Operations:** a Grafana dashboard, alerts by e-mail, and settings per company for the ageing limit and the Slack channel.
 
 ---
 
@@ -682,6 +722,8 @@ src/main/java/com/agenticrecon/
 ├── common/          TradingCalendar (T+1), UsMarketHolidays, Decimals, error/ (exceptions, GlobalExceptionHandler)
 ├── config/          ReconciliationProperties (validated), TimeConfig (Clock),
 │                    OpenApiConfig, SpaConfig (serves the UI, deep links), AiConfig (AI on/off: suggestions, triage)
+├── fix/             FixFinder (which ledger changes would clear a break), FixService (approval,
+│                    rerun), FixController (/api/breaks/.../fixes)
 ├── ingest/          TradeController, TradeSimulator, request/response types
 │   └── kafka/       TradeFillListener (fills from Kafka), TradeFillMessage, KafkaIngestConfig
 │                    (topics, retries, dead-letter topic)
@@ -722,7 +764,10 @@ src/test/java/com/agenticrecon/
 ├── TenantIsolationTest          one company never sees or changes another's data
 ├── RunFailureTest               failed runs are recorded and leave nothing behind
 ├── KafkaIngestTest              fills from Kafka: recorded once, bad ones on the dead-letter topic
+├── AutomaticTriageTest          the AI's findings in the alert, its limits and failures
 ├── BreakTriageApiTest           AI triage (fake): note, escalation, people only, batches
+├── FixApiTest                   which fixes are proposed, who may approve, what approving does
+├── TriageScorecard              scores the real model; run by hand, not part of the build
 ├── MonitoringTest               metrics and the operations check
 ├── ManagementPortTest           health and metrics stay on their own port
 ├── OpenApiSnapshotTest          keeps frontend/openapi.json in step with the API
@@ -744,6 +789,7 @@ frontend/
 docs/
 ├── DEPLOYMENT.md     Docker, CI, deploying, backups and security
 ├── AGENTS.md         building an agent against the API: keys, roles, a triage loop
+├── SCORECARD.md      how often the AI triage names the right cause
 └── POSITIONS-PLAN.md plan for positions carried over from day to day (not built)
 
 Dockerfile           the backend image (API only)

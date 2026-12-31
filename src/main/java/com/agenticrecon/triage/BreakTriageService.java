@@ -25,13 +25,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * AI triage of breaks, started by a person.
+ * AI triage of breaks, started by a person, or by the operations check for a
+ * run's new serious breaks ({@link #triageAutomatically}).
  *
  * The AI ({@link BreakTriager}) only reads. This class decides what is
  * recorded: a note with the AI's findings, always, and an escalation when the
  * AI recommends one. It never closes a break, and never moves one out of
  * ESCALATED: a person makes the final call. Everything it records carries the
- * actor {@value #ACTOR} in the audit trail, and the note names the person who
+ * actor {@value #ACTOR} in the audit trail, and the note names who
  * asked for it.
  *
  * Deliberately not @Transactional: the AI call can take many seconds, and must
@@ -46,6 +47,12 @@ public class BreakTriageService {
     public static final String ACTOR_PREFIX = AuditService.AGENT_ACTOR_PREFIX;
     public static final String ACTOR = ACTOR_PREFIX + "triage";
 
+    /** Who asked, in the note, when nobody did. */
+    static final String AUTOMATIC = "the operations check, automatically";
+
+    private static final String LIKELY_CAUSE = "Likely cause: ";
+    private static final String EVIDENCE = "Evidence: ";
+
     /** The kinds of break a whole-date triage looks at. ROUNDING breaks are resolved automatically. */
     static final Set<BreakCategory> CATEGORIES = EnumSet.of(BreakCategory.TOLERANCE_EXCEEDED,
             BreakCategory.CRITICAL, BreakCategory.MISSING_SETTLEMENT, BreakCategory.MISSING_INTERNAL);
@@ -56,17 +63,20 @@ public class BreakTriageService {
     private final AuditService auditService;
     private final ProfileService profileService;
     private final int maxBreaksPerRequest;
+    private final int automaticBreaksPerRun;
     private final ReconMetrics metrics;
 
     public BreakTriageService(BreakTriager triager, BreakService breakService, BreakRepository breakRepository,
                               AuditService auditService, ProfileService profileService, ReconMetrics metrics,
-                              @Value("${app.triage.max-breaks-per-request}") int maxBreaksPerRequest) {
+                              @Value("${app.triage.max-breaks-per-request}") int maxBreaksPerRequest,
+                              @Value("${app.triage.automatic-breaks-per-run}") int automaticBreaksPerRun) {
         this.triager = triager;
         this.breakService = breakService;
         this.breakRepository = breakRepository;
         this.auditService = auditService;
         this.profileService = profileService;
         this.maxBreaksPerRequest = maxBreaksPerRequest;
+        this.automaticBreaksPerRun = automaticBreaksPerRun;
         this.metrics = metrics;
     }
 
@@ -104,8 +114,8 @@ public class BreakTriageService {
                 escalationNote);
 
         boolean escalated = before != BreakStatus.ESCALATED && after.getStatus() == BreakStatus.ESCALATED;
-        log.info("AI triage of {} for {}: escalate={} confidence={}", breakId, requestedBy,
-                finding.escalate(), finding.confidence());
+        log.info("AI triage of {} for {}: cause={} escalate={} confidence={}", breakId, requestedBy,
+                finding.cause(), finding.escalate(), finding.confidence());
         return new TriageResponse(after.getBreakId(), after.getSymbol(), finding.likelyCause(), finding.evidence(),
                 finding.nextStep(), finding.confidence(), finding.escalate(), escalated, after.getStatus());
     }
@@ -156,6 +166,55 @@ public class BreakTriageService {
                 leftForLater);
     }
 
+    /**
+     * Triages the first few of a run's new serious breaks without anyone asking,
+     * at most {@code app.triage.automatic-breaks-per-run}. Never throws: the
+     * alert about these breaks must go out whether or not the AI answers.
+     *
+     * @param breaks the run's new serious breaks, most important first
+     */
+    public void triageAutomatically(List<Break> breaks) {
+        if (!triager.enabled()) {
+            return;
+        }
+        int limit = Math.min(automaticBreaksPerRun, breaks.size());
+        for (int i = 0; i < limit; i++) {
+            Break b = breaks.get(i);
+            if (alreadyTriaged(b)) {
+                continue;
+            }
+            try {
+                triage(b.getCompanyId(), b.getBreakId(), AUTOMATIC);
+            } catch (ConflictException e) {
+                // Closed by someone meanwhile: carry on.
+                log.info("Automatic triage of {} skipped: {}", b.getBreakId(), e.getMessage());
+            } catch (RuntimeException e) {
+                // Most likely the AI is unreachable: don't wait on it once per remaining break.
+                log.warn("Automatic triage stopped at {}: {}", b.getBreakId(), e.toString());
+                return;
+            }
+        }
+    }
+
+    /** The likely cause from the break's latest AI triage note, or null if it has none. */
+    public String likelyCause(Break b) {
+        String note = null;
+        for (AuditLog entry : auditService.trail(b.getCompanyId(), AuditService.ENTITY_BREAK, b.getBreakId())) {
+            if (ACTOR.equals(entry.getActor()) && "NOTE".equals(entry.getAction())) {
+                note = entry.getDetail();
+            }
+        }
+        if (note == null) {
+            return null;
+        }
+        int start = note.indexOf(LIKELY_CAUSE);
+        int end = note.indexOf(EVIDENCE);
+        if (start < 0 || end < start) {
+            return null;
+        }
+        return note.substring(start + LIKELY_CAUSE.length(), end).strip();
+    }
+
     private boolean alreadyTriaged(Break b) {
         List<AuditLog> trail = auditService.trail(b.getCompanyId(), AuditService.ENTITY_BREAK, b.getBreakId());
         for (AuditLog entry : trail) {
@@ -176,8 +235,8 @@ public class BreakTriageService {
     /** The note recorded on the break: findings first, then who asked and how sure the AI is. */
     static String note(TriageFinding finding, String requestedBy) {
         return "AI triage, asked for by " + requestedBy + " (confidence " + finding.confidence() + ").\n"
-                + "Likely cause: " + finding.likelyCause() + "\n"
-                + "Evidence: " + finding.evidence() + "\n"
+                + LIKELY_CAUSE + finding.likelyCause() + "\n"
+                + EVIDENCE + finding.evidence() + "\n"
                 + "Next step: " + finding.nextStep() + "\n"
                 + "An AI suggestion: check it before acting on it.";
     }

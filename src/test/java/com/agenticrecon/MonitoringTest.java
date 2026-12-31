@@ -10,6 +10,7 @@ import com.agenticrecon.monitoring.OperationsMonitor;
 import com.agenticrecon.reconciliation.ReconciliationRun;
 import com.agenticrecon.reconciliation.ReconciliationRunRepository;
 import com.agenticrecon.reconciliation.RunStatus;
+import com.agenticrecon.triage.BreakTriageService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -49,6 +50,8 @@ class MonitoringTest extends ApiTestSupport {
     private Clock clock;
     @Autowired
     private MonitoringProperties properties;
+    @Autowired
+    private BreakTriageService triageService;
 
     @Test
     void failedRunIsReportedOnce() {
@@ -254,7 +257,7 @@ class MonitoringTest extends ApiTestSupport {
     /** A monitor as it is after a restart: nothing kept in memory. */
     private OperationsMonitor restartedMonitor(AlertNotifier notifier) {
         return new OperationsMonitor(breakRepository, runRepository, companyRepository, calendar, clock,
-                properties, List.of(notifier), new SimpleMeterRegistry());
+                properties, List.of(notifier), triageService, new SimpleMeterRegistry());
     }
 
     private void saveFailedRun(String runId, String tradeDate) {

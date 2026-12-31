@@ -1,10 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import * as Dialog from '@radix-ui/react-dialog'
-import { CircleArrowUp, CircleCheckBig, Copy, Eye, Sparkles, X } from 'lucide-react'
+import { CircleArrowUp, CircleCheckBig, Copy, Eye, Sparkles, Wrench, X } from 'lucide-react'
 import { toast } from 'sonner'
-import type { AuditEntry, Break, BreakStatus, Triage } from '../api/client'
-import { useAudit, useBreak, useBreakAction, usePrecision, useSettings, useTriageBreak, type BreakAction } from '../api/hooks'
+import type { AuditEntry, Break, BreakStatus, ProposedFix, Triage } from '../api/client'
+import {
+  useApproveFix,
+  useAudit,
+  useBreak,
+  useBreakAction,
+  useFixes,
+  usePrecision,
+  useSettings,
+  useTriageBreak,
+  type BreakAction,
+} from '../api/hooks'
 import { STATUS_LABEL, canMoveTo, categoryHelp, isOpen } from '../lib/breaks'
 import { placesShort } from '../lib/precision'
 import { longDate } from '../lib/calendar'
@@ -100,6 +110,8 @@ function BreakBody({ brk }: { brk: Break }) {
         <Meta label="Resolved">{dateTime(brk.resolvedAt)}</Meta>
       </dl>
 
+      {isOpen(brk.status) && <ProposedFixes brk={brk} />}
+
       {isOpen(brk.status) && <AiTriage brk={brk} />}
 
       {isOpen(brk.status) ? (
@@ -130,6 +142,63 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
     <div>
       <dt className="text-xs text-ink-2">{label}</dt>
       <dd className="mt-0.5">{children}</dd>
+    </div>
+  )
+}
+
+/**
+ * Changes to our ledger that would clear this break, worked out by the app.
+ * A person approves one in two clicks; the app makes it and reconciles again.
+ */
+function ProposedFixes({ brk }: { brk: Break }) {
+  const fixes = useFixes(brk.breakId)
+  if (!fixes.data || fixes.data.length === 0) return null
+  return (
+    <div className="space-y-3">
+      {fixes.data.map((fix) => (
+        <FixCard key={`${fix.kind} ${fix.fillId} ${fix.tradeDate} ${fix.moveTo}`} brk={brk} fix={fix} />
+      ))}
+    </div>
+  )
+}
+
+function FixCard({ brk, fix }: { brk: Break; fix: ProposedFix }) {
+  const [confirming, setConfirming] = useState(false)
+  const approve = useApproveFix()
+  const change = fix.moveTo
+    ? `Move fill ${fix.fillId} from ${longDate(fix.tradeDate)} to ${longDate(fix.moveTo)}`
+    : `Cancel fill ${fix.fillId}`
+  return (
+    <div className="space-y-3 rounded-lg border border-line p-4">
+      <div>
+        <div className="display-italic text-[17px]">Proposed fix</div>
+        <p className="mt-1 text-sm font-medium break-words">{change}</p>
+        <p className="mt-1 text-sm break-words text-ink-2">{fix.explanation}</p>
+      </div>
+      {confirming ? (
+        <div className="space-y-2">
+          <p className="text-xs text-ink-2">
+            This changes your ledger, then reconciles {fix.moveTo ? 'both dates' : 'the date'} again. The original fill
+            stays listed as cancelled, with your name.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              busy={approve.isPending}
+              onClick={() => approve.mutate({ breakId: brk.breakId, fix }, { onSettled: () => setConfirming(false) })}
+            >
+              Yes, make this change
+            </Button>
+            <Button variant="ghost" disabled={approve.isPending} onClick={() => setConfirming(false)}>
+              Not now
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button icon={<Wrench className="size-4" aria-hidden />} onClick={() => setConfirming(true)}>
+          Approve fix
+        </Button>
+      )}
     </div>
   )
 }

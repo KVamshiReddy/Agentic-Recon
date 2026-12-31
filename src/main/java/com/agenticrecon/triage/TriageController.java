@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 
 /**
- * AI triage of breaks. Started by people only (OPERATOR or ADMIN), never by an
+ * AI triage of breaks. Started here by people only (OPERATOR or ADMIN), never by an
  * API key: each call sends data to the AI provider and costs money, so a person
  * decides when that happens. The AI writes a note and may escalate; it never
  * closes a break.

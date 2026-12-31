@@ -5,6 +5,8 @@ import com.agenticrecon.audit.AuditService;
 import com.agenticrecon.breaks.Break;
 import com.agenticrecon.breaks.BreakRepository;
 import com.agenticrecon.common.Decimals;
+import com.agenticrecon.fix.FixFinder;
+import com.agenticrecon.fix.ProposedFix;
 import com.agenticrecon.ledger.TradeRecord;
 import com.agenticrecon.ledger.TradeRecordRepository;
 import com.agenticrecon.profile.ReconciliationProfile;
@@ -31,7 +33,9 @@ import java.util.Optional;
  *   BreakTriageService, after the agent has answered.
  * - No tool takes an id, a symbol, a date or a company from the model. Each one
  *   reads only this break's company, symbol and trade date, so whatever the
- *   model asks for, it can't see another break's or another company's data.
+ *   model asks for, it can't see another company's data. Only checkedFixes looks
+ *   further, at the same symbol a few trading days either side, and returns just
+ *   the fixes it could prove.
  * - Only what the triage needs leaves the app: no client user ids, no company
  *   name, no people's usernames (the audit trail says "a person" instead).
  */
@@ -49,16 +53,18 @@ public class TriageTools {
     private final SettlementRecordRepository settlementRecordRepository;
     private final BreakRepository breakRepository;
     private final AuditService auditService;
+    private final FixFinder fixFinder;
 
     public TriageTools(Break brk, ReconciliationProfile profile, TradeRecordRepository tradeRecordRepository,
                        SettlementRecordRepository settlementRecordRepository, BreakRepository breakRepository,
-                       AuditService auditService) {
+                       AuditService auditService, FixFinder fixFinder) {
         this.brk = brk;
         this.profile = profile;
         this.tradeRecordRepository = tradeRecordRepository;
         this.settlementRecordRepository = settlementRecordRepository;
         this.breakRepository = breakRepository;
         this.auditService = auditService;
+        this.fixFinder = fixFinder;
     }
 
     // ------------------------------------------------------------------ tools
@@ -150,6 +156,13 @@ public class TriageTools {
         SettlementRecord r = record.get();
         return new Settlement(true, symbolsSettled, true, settled(r.getSettledShares()), r.getSettlementDate(),
                 r.getSource().name());
+    }
+
+    @Tool(description = "Changes to our ledger that the app has already proven would clear this break: "
+            + "CANCEL_DUPLICATE (a fill recorded twice) or MOVE_TRADE_DATE (a fill booked on the wrong trade "
+            + "date). Empty when no such change explains the break. A person approves them; you can't.")
+    public List<ProposedFix> checkedFixes() {
+        return fixFinder.find(brk, profile);
     }
 
     public record PastBreak(LocalDate tradeDate, String category, String status, String difference) {
