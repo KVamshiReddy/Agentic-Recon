@@ -89,13 +89,13 @@ public class BreakService {
     }
 
     /**
-     * An unchanged break is not news: it isn't reported as ageing again, and it
+     * An unchanged break is not news: it isn't reported again, and it
      * keeps the AI triage's note, so the AI isn't asked (and paid) twice. If the
      * triaged break was escalated, the new one is too, because the triage that
      * would have escalated it won't run again.
      */
     private void carryOver(Break earlier, Break replacement) {
-        replacement.carryOverAgeingReport(earlier);
+        replacement.carryOverReports(earlier);
 
         AuditLog triageNote = null;
         for (AuditLog entry : auditService.trail(earlier.getCompanyId(), AuditService.ENTITY_BREAK,

@@ -601,9 +601,12 @@ Health checks and metrics come from Spring Boot Actuator on a **port of their ow
 **The operations check** runs every minute (`MONITORING_INTERVAL`) over every company. It refreshes the gauges and raises an alert for:
 
 - each run that ended **FAILED**, including runs cut off by a restart;
+- each run that found **serious breaks** (critical, or missing on one side): one alert with the ten largest. After a rerun, only new or changed breaks are reported;
 - breaks still **open more than 2 trading days** (`BREAK_AGEING_DAYS`) after their trade date. Each break is reported once, when it starts ageing, not at every check. A rerun that finds the same break again doesn't report it again.
 
-Alerts are written to the log as warnings, starting `ALERT RUN_FAILED [ACME]` or `ALERT BREAKS_AGEING [ACME]`. Each alert goes to every `AlertNotifier` bean (`monitoring/AlertNotifier.java`), so Slack or e-mail is one more class. What was reported is kept in the database, so a restart repeats nothing, and an alert that couldn't be delivered is tried again at the next check. `MONITORING_CHECKS=false` stops the check; the counters still count.
+Alerts are written to the log as warnings, starting `ALERT RUN_FAILED [ACME]`, `ALERT SERIOUS_BREAKS [ACME]` or `ALERT BREAKS_AGEING [ACME]`. Each alert goes to every `AlertNotifier` bean (`monitoring/AlertNotifier.java`), so e-mail would be one more class. What was reported is kept in the database, so a restart repeats nothing, and an alert that couldn't be delivered is tried again at the next check. `MONITORING_CHECKS=false` stops the check; the counters still count.
+
+**Slack:** set `SLACK_WEBHOOK_URL` (a Slack incoming webhook; keep it secret) and `SLACK_COMPANY`, and that company's alerts are also posted to the channel. While Slack is down, the alert is tried again at each check and repeated in the log.
 
 Prometheus alert rules to start from:
 
@@ -624,6 +627,9 @@ Prometheus alert rules to start from:
 | `MONITORING_CHECKS` | `true` | `false` stops the regular check |
 | `MONITORING_INTERVAL` | `1m` | time between checks |
 | `BREAK_AGEING_DAYS` | `2` | trading days after its trade date before an open break is ageing |
+| `SLACK_WEBHOOK_URL` | | posts alerts to Slack when set |
+| `SLACK_COMPANY` | | code of the one company whose alerts are posted; nothing is posted without it |
+| `APP_URL` | | where people open the app, for the link in each Slack message |
 
 ### Settings in a .env file
 
@@ -652,8 +658,8 @@ Whichever you choose, set a monthly budget alarm in AWS Billing, and keep `BEDRO
 These are deliberately left to build by hand, as learning projects. The code has seams ready for each.
 
 - **Resilience:** retry and circuit breaking around REST ledger writes and runs (the Kafka path already retries and has a dead-letter topic).
-- **Monitoring, next steps:** a Grafana dashboard, the ageing limit per company in the profile, and alerts delivered beyond the log (see Notifications). Metrics, health checks and the operations check are built: see [Monitoring](#monitoring).
-- **Notifications:** post escalations, including the AI triage's, to Slack or e-mail.
+- **Monitoring, next steps:** a Grafana dashboard, the ageing limit per company in the profile. Metrics, health checks and the operations check are built: see [Monitoring](#monitoring).
+- **Notifications:** post escalations, including the AI triage's, to Slack, and alerts by e-mail.
 - **Automatic triage:** an optional setting to triage new serious breaks after each run, once the cost and the data sent are acceptable for a company.
 - **Frontend:** an operations view over open breaks.
 - **Positions carried over from day to day:** compare against clearing-house holdings files, not just one day's activity. Plan: [`docs/POSITIONS-PLAN.md`](docs/POSITIONS-PLAN.md).
@@ -681,7 +687,7 @@ src/main/java/com/agenticrecon/
 │                    (topics, retries, dead-letter topic)
 ├── ledger/          TradeEvent, TradeRecord, LedgerService, TradeRecordRepository
 ├── monitoring/      ReconMetrics (counters, timers), OperationsMonitor (the regular check,
-│                    gauges, alerts), AlertNotifier (where alerts go), MonitoringConfig
+│                    gauges, alerts), AlertNotifier (where alerts go), SlackAlertNotifier, MonitoringConfig
 ├── overview/        OverviewController (/api/overview, /api/settings)
 ├── profile/         ReconciliationProfile (precision, rounding, thresholds), ProfileService,
 │                    ProfileController (/api/profile), request/response types
@@ -700,7 +706,8 @@ src/main/resources/
 │                     the "h2" profile at the end of the file
 └── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
                      V3__companies_users_tenancy.sql, V4__settlement_column_mappings.sql,
-                     V5__trade_side_and_cancels.sql, V6__alert_reporting.sql
+                     V5__trade_side_and_cancels.sql, V6__alert_reporting.sql,
+                     V7__serious_break_reporting.sql
 
 src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest

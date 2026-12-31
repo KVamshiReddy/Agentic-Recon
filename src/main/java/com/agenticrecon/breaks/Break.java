@@ -93,6 +93,10 @@ public class Break {
     @Column(name = "ageing_reported_at")
     private LocalDateTime ageingReportedAt;
 
+    /** When the operations check reported this serious break. Null until then, and for other breaks. */
+    @Column(name = "serious_reported_at")
+    private LocalDateTime seriousReportedAt;
+
     /** True when both breaks show the same discrepancy: same kind, same positions. */
     boolean sameDiscrepancyAs(Break other) {
         return symbol.equals(other.symbol)
@@ -108,9 +112,10 @@ public class Break {
         return a.compareTo(b) == 0;
     }
 
-    /** Takes over from an earlier break whether it was already reported as ageing. */
-    void carryOverAgeingReport(Break earlier) {
+    /** Takes over from an earlier break what was already reported about it. */
+    void carryOverReports(Break earlier) {
         this.ageingReportedAt = earlier.ageingReportedAt;
+        this.seriousReportedAt = earlier.seriousReportedAt;
     }
 
     /**

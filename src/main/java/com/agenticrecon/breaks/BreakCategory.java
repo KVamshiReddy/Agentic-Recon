@@ -1,5 +1,8 @@
 package com.agenticrecon.breaks;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 public enum BreakCategory {
 
     /** |diff| within the rounding tolerance: an artifact of the ledger being more precise than settlement. */
@@ -15,6 +18,9 @@ public enum BreakCategory {
     MISSING_SETTLEMENT,
 
     /** Settlement reported a position the ledger never recorded. */
-    MISSING_INTERNAL
+    MISSING_INTERNAL;
+
+    /** Reported as soon as a run finds them. */
+    public static final Set<BreakCategory> SERIOUS = EnumSet.of(CRITICAL, MISSING_SETTLEMENT, MISSING_INTERNAL);
 
 }

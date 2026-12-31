@@ -13,6 +13,8 @@ services:
       # No Swagger pages on a public address. The UI hides its links to them.
       SPRINGDOC_APIDOCS_ENABLED: "false"
       SPRINGDOC_SWAGGERUI_ENABLED: "false"
+      # For the links in alerts.
+      APP_URL: https://${DOMAIN}
       # Caddy handles HTTPS: believe its headers, and send cookies over HTTPS only.
       SERVER_FORWARDHEADERSSTRATEGY: native
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"

@@ -18,9 +18,11 @@ import io.micrometer.core.instrument.Tags;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * <ul>
  *   <li>each run that ended FAILED, including runs cut off by a shutdown and
  *       marked FAILED at startup;</li>
+ *   <li>each run that found serious breaks ({@link BreakCategory#SERIOUS}): one alert
+ *       per run, largest differences first. After a rerun, only new or changed ones;</li>
  *   <li>breaks still open more than {@code app.monitoring.ageing-business-days}
  *       trading days after their trade date. Each break is reported once, when
  *       it starts ageing, not again at every check.</li>
@@ -56,6 +60,9 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 @Slf4j
 public class OperationsMonitor {
+
+    /** At most this many serious breaks are listed in one alert. The run's page has them all. */
+    private static final int MAX_SERIOUS_BREAKS = 10;
 
     private final BreakRepository breakRepository;
     private final ReconciliationRunRepository runRepository;
@@ -93,8 +100,8 @@ public class OperationsMonitor {
     }
 
     /**
-     * One check: refresh the gauges, then report new failed runs and newly
-     * ageing breaks to every {@link AlertNotifier}.
+     * One check: refresh the gauges, then report new failed runs, new
+     * serious breaks and newly ageing breaks to every {@link AlertNotifier}.
      *
      * @return the alerts raised, including any that could not be delivered
      */
@@ -112,6 +119,7 @@ public class OperationsMonitor {
 
         List<OperationsAlert> alerts = new ArrayList<>();
         alerts.addAll(reportFailedRuns(codes));
+        alerts.addAll(reportSeriousBreaks(codes));
         alerts.addAll(reportAgeingBreaks(codes, ageing));
         lastCheckEpochSeconds.set(clock.instant().getEpochSecond());
         return alerts;
@@ -175,13 +183,65 @@ public class OperationsMonitor {
             List<String> details = new ArrayList<>();
             details.add("run " + run.getRunId() + ": " + run.getFailureReason());
             OperationsAlert alert = new OperationsAlert(OperationsAlert.Kind.RUN_FAILED,
-                    codeOf(codes, run.getCompanyId()), summary, details);
+                    codeOf(codes, run.getCompanyId()), summary, details, "/runs/" + run.getRunId());
             alerts.add(alert);
             if (notifyAll(alert)) {
                 runRepository.markFailureReported(run.getId(), calendar.now());
             }
         }
         return alerts;
+    }
+
+    private List<OperationsAlert> reportSeriousBreaks(Map<Long, String> codes) {
+        Map<String, List<Break>> byRun = new LinkedHashMap<>();
+        for (Break b : breakRepository.findByStatusInAndCategoryInAndSeriousReportedAtIsNullOrderByIdAsc(
+                BreakStatus.OPEN, BreakCategory.SERIOUS)) {
+            List<Break> list = byRun.get(b.getRunId());
+            if (list == null) {
+                list = new ArrayList<>();
+                byRun.put(b.getRunId(), list);
+            }
+            list.add(b);
+        }
+
+        List<OperationsAlert> alerts = new ArrayList<>();
+        for (Map.Entry<String, List<Break>> entry : byRun.entrySet()) {
+            List<Break> serious = entry.getValue();
+            serious.sort(Comparator.comparing((Break b) -> b.getDifference().abs()).reversed());
+
+            Break first = serious.get(0);
+            String summary = serious.size() + " serious break(s) to look at for trade date "
+                    + first.getTradeDate() + ".";
+            List<String> details = new ArrayList<>();
+            List<Long> reported = new ArrayList<>();
+            for (Break b : serious) {
+                reported.add(b.getId());
+                if (details.size() < MAX_SERIOUS_BREAKS) {
+                    details.add(b.getSymbol() + " " + b.getCategory() + ", difference " + plain(b.getDifference())
+                            + " (ledger " + plain(b.getInternalPosition())
+                            + ", settlement " + plain(b.getSettlementPosition()) + ")");
+                }
+            }
+            if (serious.size() > MAX_SERIOUS_BREAKS) {
+                details.add("... and " + (serious.size() - MAX_SERIOUS_BREAKS) + " more");
+            }
+
+            OperationsAlert alert = new OperationsAlert(OperationsAlert.Kind.SERIOUS_BREAKS,
+                    codeOf(codes, first.getCompanyId()), summary, details, "/runs/" + entry.getKey());
+            alerts.add(alert);
+            if (notifyAll(alert)) {
+                breakRepository.markSeriousReported(reported, calendar.now());
+            }
+        }
+        return alerts;
+    }
+
+    /** Without trailing zeros; "absent" when that side has no position. */
+    private static String plain(BigDecimal shares) {
+        if (shares == null) {
+            return "absent";
+        }
+        return shares.stripTrailingZeros().toPlainString();
     }
 
     private List<OperationsAlert> reportAgeingBreaks(Map<Long, String> codes, List<Break> ageing) {
@@ -218,7 +278,7 @@ public class OperationsMonitor {
                         + ", trade date " + b.getTradeDate());
             }
             OperationsAlert alert = new OperationsAlert(OperationsAlert.Kind.BREAKS_AGEING,
-                    codeOf(codes, entry.getKey()), summary, details);
+                    codeOf(codes, entry.getKey()), summary, details, null);
             alerts.add(alert);
             if (notifyAll(alert)) {
                 List<Long> reported = new ArrayList<>();

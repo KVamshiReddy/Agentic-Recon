@@ -47,6 +47,16 @@ public interface BreakRepository extends JpaRepository<Break, Long>, JpaSpecific
     @Query("UPDATE Break b SET b.ageingReportedAt = :at WHERE b.id IN :ids")
     void markAgeingReported(@Param("ids") Collection<Long> ids, @Param("at") LocalDateTime at);
 
+    /** Across every company: breaks of these kinds that the operations check has not reported yet. */
+    List<Break> findByStatusInAndCategoryInAndSeriousReportedAtIsNullOrderByIdAsc(
+            Collection<BreakStatus> statuses, Collection<BreakCategory> categories);
+
+    /** Remembers that these serious breaks were reported. Like {@link #markAgeingReported}, no new version. */
+    @Transactional
+    @Modifying
+    @Query("UPDATE Break b SET b.seriousReportedAt = :at WHERE b.id IN :ids")
+    void markSeriousReported(@Param("ids") Collection<Long> ids, @Param("at") LocalDateTime at);
+
     long countByCompanyIdAndStatusIn(Long companyId, Collection<BreakStatus> statuses);
 
     /** A trade date's breaks in the given statuses, oldest first. */
