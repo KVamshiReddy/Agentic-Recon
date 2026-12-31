@@ -57,7 +57,7 @@ export function ProfilePage() {
         title="Profile"
         subtitle="How precise each side is, how the clearing house rounds, and when a difference counts as a problem."
       />
-      <HowToRead id="profile">
+      <HowToRead>
         <p>
           Every firm keeps different precision. A fractional-share broker might keep 8 decimal places and settle at 2; a
           crypto venue might keep 18. These settings tell the engine how <em>your</em> firm works. They are the{' '}

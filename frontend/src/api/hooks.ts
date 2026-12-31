@@ -367,7 +367,7 @@ export function useApproveFix() {
       ),
     {
       success: (r) => {
-        if (r.cleared) return `${r.symbol}: fixed and reconciled again, the break is cleared`
+        if (r.cleared) return null // The break panel shows this itself.
         if (!r.reconciled) return `${r.symbol}: fixed, but the new run didn’t finish. Run the date again.`
         return `${r.symbol}: fixed and reconciled again, but a break is still open`
       },

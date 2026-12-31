@@ -316,20 +316,20 @@ The UI in `frontend/` is bundled into the jar by the Maven build, so the app ser
 
 | Screen | What it does |
 |---|---|
-| **Home** (`/`) | Explains the problem with one worked trade ($50 → 0.26392188 shares → 0.26 settled, recalculated at the profile's precision), the five kinds of break and what happens to each, the daily flow, and a glossary. Shows where today stands |
+| **Home** (`/`) | The public page, no sign-in needed: the problem in one worked trade ($50 → 0.26392188 shares → 0.26 settled), the four steps (detect, explain, fix, prove), and a preview with example data |
 | **Guided tour** | The demo, one step at a time: record trades, load a settlement file with chosen problems, reconcile, then open a break. Each step explains its result with the real numbers |
-| **Dashboard** | One sentence saying where the selected date stands and what to do next, the three daily steps, and the latest run's results |
+| **Dashboard** | One sentence saying where the selected date stands and what to do next, the three daily steps, the latest run's results, and the open breaks with their likely causes |
 | **Positions** | Every symbol's ledger position next to its settled position, each at the profile's precision, with the digits settlement drops highlighted and each difference classified |
-| **Breaks** | Filterable, paged workspace. Opening a break shows its figures, the review / escalate / close actions (a note is required) and its audit trail. Filters live in the URL, so any view can be bookmarked. A break the app knows how to fix shows a **Proposed fix** to approve. With AI on: **Ask AI to triage** on a break, and **Triage this date with AI** for the whole date |
+| **Breaks** | Filterable, paged workspace. Opening a break shows its figures side by side, the AI's likely cause, the review / escalate / close actions (a note is required) and its history. Filters live in the URL, so any view can be bookmarked. A break the app knows how to fix shows a **Proposed fix** to approve, then the figures before and after. With AI on: **Ask the AI** on a break, and **Triage this date with AI** for the whole date |
 | **Runs** | Run history with a breaks-per-run chart; each run has a detail page with its breaks and the settings it used |
 | **Settlement** | Generate settlement with fault injection, or drag and drop a CSV. The file is previewed first: which column is which (recognised, saved, or suggested by AI), the first rows and every invalid line, by line number. Change any column, then load |
 | **Trades** | Simulate fills, browse the ledger with each fill's side, and cancel a fill booked by mistake |
-| **Sign in** (`/login`) | Username and password. Every page needs a sign-in, and shows only your company's data |
+| **Sign in** (`/login`) | Username and password. Every page but Home needs a sign-in, and shows only your company's data |
 | **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history. Admins save; everyone can preview |
 | **Account & access** | Change your password. Admins also manage the company's people (role, disable, reset password) and API keys for agents |
 | **Companies** | Platform admin only: add a company with its first admin, rename companies |
 
-Every working page has a collapsible "How to read this page" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date in the top bar applies to every screen. The top bar also shows who is signed in; that username is what the audit trail records.
+Every working page has a collapsible "How this page works" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date in the top bar applies to every screen. The top bar also shows who is signed in; that username is what the audit trail records.
 
 **Developing the UI:** run the backend (`.\mvnw.cmd spring-boot:run`), then in `frontend/` run `npm install` and `npm run dev` and open http://localhost:5173. Vite forwards `/api` to port 8080.
 

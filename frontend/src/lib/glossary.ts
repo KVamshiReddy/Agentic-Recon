@@ -6,8 +6,7 @@ export interface GlossaryEntry {
 }
 
 /**
- * Plain-language definitions, used by the homepage glossary and the hover
- * hints. Built from the live precision so the numbers match the profile.
+ * Plain-language definitions, used by the hover hints. Built from the live precision so the numbers match the profile.
  */
 export function glossary(p: Precision) {
   return {

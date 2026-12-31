@@ -1,394 +1,193 @@
 import { Link } from 'react-router'
-import {
-  ArrowDown,
-  ArrowRight,
-  BookOpen,
-  Building2,
-  CircleCheck,
-  Compass,
-  GitCompareArrows,
-  LayoutDashboard,
-  ListChecks,
-  ScrollText,
-  ShoppingCart,
-  Workflow,
-  type LucideIcon,
-} from 'lucide-react'
-import { useApiDocs, useOverview, usePrecision } from '../api/hooks'
+import { ArrowRight, CircleCheck } from 'lucide-react'
+import { Brand, Reveal, StepArt, TwoSides, type StepName } from '../components/art'
 import { CategoryBadge } from '../components/badges'
-import { LedgerFigure } from '../components/figures'
-import { Wordmark } from '../components/Layout'
-import { CATEGORY_ACTION, categoryRule } from '../lib/breaks'
-import type { BreakCategory } from '../api/client'
-
-/** Smallest difference to largest, then the one-sided ones. */
-const KIND_ORDER: BreakCategory[] = ['ROUNDING', 'TOLERANCE_EXCEEDED', 'CRITICAL', 'MISSING_SETTLEMENT', 'MISSING_INTERNAL']
-import { longDate } from '../lib/calendar'
-import { count } from '../lib/format'
-import { glossary } from '../lib/glossary'
-import { exampleTrade, placesShort, placesText } from '../lib/precision'
-import { useSession } from '../state/session'
 import { clsx } from '../components/ui'
+import type { BreakCategory } from '../api/client'
+import { useAuth } from '../state/auth'
+
+/*
+ * The public home page: anyone may see it, so it asks the backend for nothing
+ * except who is signed in. Its figures are one fixed example: $50.00 of a
+ * stock at $189.45.
+ */
+
+const primaryLink =
+  'inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-sm font-semibold text-white transition duration-150 hover:bg-[#85202e] active:scale-[0.98]'
 
 export function HomePage() {
-  const apiDocs = useApiDocs()
+  const { user } = useAuth()
   return (
-    <div className="min-h-full bg-plane">
-      <header className="sticky top-0 z-20 border-b border-line bg-plane/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-4">
-          <Link to="/" className="group flex items-center gap-3">
-            <img src="/favicon.svg" alt="" className="size-8 transition-transform duration-300 group-hover:-rotate-6" />
-            <Wordmark />
+    <div className="min-h-full overflow-x-clip bg-plane">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-6 px-4 sm:px-8">
+          <Link to="/" className="group" aria-label="Agentic Recon">
+            <Brand />
           </Link>
-          <nav className="ml-auto flex items-center gap-1 text-sm" aria-label="Main">
-            <Link to="/tour" className="rounded-lg px-3 py-1.5 text-ink-2 hover:bg-wash hover:text-ink">
-              Guided tour
+          <nav className="flex items-center gap-1 text-sm font-medium sm:gap-3" aria-label="Main">
+            <a href="#example" className="hidden rounded-md px-3 py-2 text-ink-2 hover:text-ink sm:block">Worked example</a>
+            <a href="#how" className="hidden rounded-md px-3 py-2 text-ink-2 hover:text-ink sm:block">How it works</a>
+            <Link to="/dashboard" className="rounded-md px-3 py-2 font-semibold text-accent-text hover:bg-accent-wash">
+              {user ? 'Open the app' : 'Sign in'}
             </Link>
-            <Link to="/dashboard" className="rounded-lg px-3 py-1.5 text-ink-2 hover:bg-wash hover:text-ink">
-              Dashboard
-            </Link>
-            {apiDocs && (
-              <a href="/swagger-ui.html" target="_blank" rel="noreferrer" className="hidden rounded-lg px-3 py-1.5 text-ink-2 hover:bg-wash hover:text-ink sm:block">
-                API
-              </a>
-            )}
           </nav>
         </div>
       </header>
-
-      <main className="mx-auto max-w-6xl px-6">
+      <main>
         <Hero />
         <Example />
-        <Kinds />
-        <Daily />
-        <Glossary />
-        <Footer />
+        <HowItWorks />
+        <Preview />
       </main>
+      <footer className="border-t border-line bg-surface">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-ink-2 sm:px-8">
+          <Brand />
+          <span>AI investigates. Code proves. A person decides.</span>
+        </div>
+      </footer>
     </div>
   )
 }
 
-// ------------------------------------------------------------------ hero
-
 function Hero() {
-  const precision = usePrecision()
-  const { tradeDate } = useSession()
-  const overview = useOverview(tradeDate)
-  const o = overview.data
-
   return (
-    <section className="grid items-center gap-12 py-16 lg:grid-cols-[1.3fr_1fr] lg:py-24">
+    <section className="mx-auto grid max-w-[1280px] items-center gap-10 px-4 py-12 sm:px-8 lg:grid-cols-[1fr_1.15fr] lg:gap-16 lg:py-20">
       <div className="stagger">
-        <p className="ledger-label mb-4">Fractional-share reconciliation</p>
-        <h1 className="display text-5xl leading-[1.02] font-[400] sm:text-[4.2rem]">
-          Every share, <span className="display-italic text-critical-text">accounted&nbsp;for.</span>
+        <h1 className="display text-[40px] leading-[1.04] font-semibold sm:text-[60px]">
+          Every share,
+          <br />
+          accounted for.
         </h1>
-        <p className="mt-6 max-w-xl text-lg leading-relaxed text-ink-2">
-          Customers buy fractions of a share, so our ledger counts to{' '}
-          <strong className="text-ink">{placesText(precision.ledger)}</strong>. The clearing house settles to{' '}
-          <strong className="text-ink">{placesText(precision.settlement)}</strong>. This app compares the two every day,
-          closes the differences that are only rounding, and puts the rest in front of a person, with a full record
-          of what was done.
+        <p className="mt-6 max-w-lg text-base leading-relaxed text-ink-2 sm:text-lg">
+          Your ledger and the clearing house rarely agree to the last decimal. Agentic Recon closes the harmless
+          differences, explains the real ones, and waits for a person to approve every fix.
         </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link
-            to="/tour"
-            className="inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-sm font-medium text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)] transition hover:brightness-110 active:scale-[0.97]"
-          >
-            <Compass className="size-4" aria-hidden /> Take the 2-minute guided tour
-          </Link>
-          <Link
-            to="/dashboard"
-            className="inline-flex h-11 items-center gap-2 rounded-md border border-line bg-surface px-5 text-sm font-medium transition hover:border-axis hover:bg-wash active:scale-[0.97]"
-          >
-            <LayoutDashboard className="size-4" aria-hidden /> Open the dashboard
+        <div className="mt-8">
+          <Link to="/tour" className={primaryLink}>
+            Take the tour <ArrowRight className="size-4" aria-hidden />
           </Link>
         </div>
       </div>
-
-      <div className="rise rounded-lg border border-line bg-surface p-6 shadow-paper" style={{ animationDelay: '250ms' }}>
-        <div className="ledger-label">Right now</div>
-        {o ? (
-          <>
-            <div className="mt-1 text-sm text-ink-2">Trades on {longDate(o.tradeDate)}</div>
-            <ul className="mt-5 space-y-3 text-sm">
-              <StatusLine done={o.trades.fills > 0} text={o.trades.fills > 0 ? `${count(o.trades.fills)} trades recorded` : 'No trades recorded yet'} />
-              <StatusLine done={o.settlement.loaded} text={o.settlement.loaded ? `Settlement file loaded (${count(o.settlement.records)} symbols)` : 'Settlement file not loaded yet'} />
-              <StatusLine
-                done={o.latestRun?.status === 'COMPLETED'}
-                text={o.latestRun?.status === 'COMPLETED' ? `Reconciled: ${count(o.latestRun.breaksDetected)} differences found` : 'Not reconciled yet'}
-              />
-            </ul>
-            <div className="mt-6 border-t border-line pt-5">
-              {o.latestRun?.status === 'COMPLETED' ? (
-                o.openBreaks > 0 ? (
-                  <Link to="/breaks" className="group flex items-center justify-between gap-3">
-                    <span>
-                      <span className="text-3xl font-semibold">{count(o.openBreaks)}</span>
-                      <span className="ml-2 text-sm text-ink-2">{o.openBreaks === 1 ? 'break needs' : 'breaks need'} a person</span>
-                    </span>
-                    <ArrowRight className="size-5 text-ink-2 group-hover:text-ink" aria-hidden />
-                  </Link>
-                ) : (
-                  <div className="flex items-center gap-2 text-sm">
-                    <CircleCheck className="size-5 text-good" aria-hidden /> Everything on this date is resolved.
-                  </div>
-                )
-              ) : (
-                <p className="text-sm text-ink-2">
-                  Nothing to review yet. The <Link to="/tour" className="text-accent-text hover:underline">guided tour</Link> fills
-                  in this date with example data.
-                </p>
-              )}
-            </div>
-          </>
-        ) : (
-          <p className="mt-2 text-sm text-ink-2">{overview.isError ? 'The backend is not reachable.' : 'Loading…'}</p>
-        )}
+      <div>
+        <TwoSides className="w-full" />
+        <div className="mt-3 flex justify-between text-sm font-semibold" aria-hidden>
+          <span className="text-ledger">Our ledger</span>
+          <span className="text-house">Clearing house</span>
+        </div>
       </div>
     </section>
   )
 }
 
-function StatusLine({ done, text }: { done: boolean; text: string }) {
-  return (
-    <li className="flex items-center gap-2.5">
-      {done ? (
-        <CircleCheck className="size-4 shrink-0 text-good" aria-hidden />
-      ) : (
-        <span className="size-4 shrink-0 rounded-full border-2 border-dashed border-axis" aria-hidden />
-      )}
-      <span className={done ? undefined : 'text-ink-2'}>{text}</span>
-    </li>
-  )
-}
-
-// ------------------------------------------------------------- example
-
 function Example() {
-  const precision = usePrecision()
-  const example = exampleTrade(precision)
   return (
-    <Section
-      eyebrow="The problem, in one trade"
-      title="Where do differences come from?"
-      intro="A customer spends $50 on a stock priced at $189.45. Follow the share count."
-    >
-      <ol className="grid gap-3 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] lg:items-stretch">
-        <ExampleBox icon={ShoppingCart} label="The customer buys">
-          <div className="text-2xl font-semibold">$50.00</div>
-          <div className="text-sm text-ink-2">of AAPL at $189.45</div>
-        </ExampleBox>
-        <Arrow />
-        <ExampleBox icon={ScrollText} label={`Our ledger records (${placesShort(precision.ledger)})`}>
-          <div className="text-2xl">
-            <LedgerFigure value={example.ledger} />
-          </div>
-          <div className="text-sm text-ink-2">shares, exactly $50 worth</div>
-        </ExampleBox>
-        <Arrow />
-        <ExampleBox icon={Building2} label={`The clearing house settles (${placesShort(precision.settlement)})`}>
-          <div className="num font-mono text-2xl">{example.settled}</div>
-          <div className="text-sm text-ink-2">shares, one business day later</div>
-        </ExampleBox>
-        <Arrow />
-        <ExampleBox icon={GitCompareArrows} label="The difference is a “break”" highlight>
-          <div className="num font-mono text-2xl">{example.difference}</div>
-          <div className="text-sm text-ink-2">harmless rounding, closed automatically</div>
-        </ExampleBox>
-      </ol>
-      <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-2">
-        The <span className="rounded-sm bg-dropped px-1 font-mono text-ink">highlighted digits</span> are what settlement
-        drops. Thousands of trades a day leave thousands of these tiny leftovers. The job is to clear them safely and
-        spot the few differences that rounding <em>can’t</em> explain.
-      </p>
-    </Section>
-  )
-}
-
-function ExampleBox({
-  icon: Icon,
-  label,
-  children,
-  highlight,
-}: {
-  icon: LucideIcon
-  label: string
-  children: React.ReactNode
-  highlight?: boolean
-}) {
-  return (
-    <li className={clsx('rounded-lg border bg-surface p-5', highlight ? 'border-series-1' : 'border-line')}>
-      <div className="mb-3 flex items-center gap-2 text-xs font-medium text-ink-2">
-        <Icon className="size-4" aria-hidden /> {label}
+    <section id="example" className="border-y border-line bg-surface">
+      <div className="mx-auto grid max-w-[1280px] items-center gap-8 px-4 py-14 sm:px-8 lg:grid-cols-[1fr_1.5fr] lg:gap-16">
+        <div>
+          <h2 className="display text-[28px] leading-tight font-semibold text-balance sm:text-[34px]">Where the missing decimals go</h2>
+          <p className="mt-3 leading-relaxed text-ink-2">
+            A customer buys $50 of a $189.45 stock. Your ledger keeps eight decimals. The clearing house keeps two. Do
+            that thousands of times a day, and the one difference that matters is easy to miss.
+          </p>
+        </div>
+        <Reveal>
+          <dl className="grid rounded-lg border border-line bg-plane max-sm:divide-y max-sm:divide-line sm:grid-cols-3 sm:divide-x sm:divide-line">
+            <ExampleFigure label="Our ledger" note="shares recorded">
+              0.26<span className="rounded-sm bg-dropped">392188</span>
+            </ExampleFigure>
+            <ExampleFigure label="Clearing house" note="shares settled">
+              0.26
+              <span className="digits-fall text-series-2" aria-hidden>
+                {'392188'.split('').map((digit, i) => (
+                  <span key={i} style={{ animationDelay: `${500 + i * 90}ms` }}>{digit}</span>
+                ))}
+              </span>
+            </ExampleFigure>
+            <ExampleFigure label="Difference" good note={<><CircleCheck className="size-4" aria-hidden /> closed automatically</>}>
+              0.00392188
+            </ExampleFigure>
+          </dl>
+        </Reveal>
       </div>
-      {children}
-    </li>
+    </section>
   )
 }
 
-function Arrow() {
+function ExampleFigure({ label, note, good, children }: { label: string; note: React.ReactNode; good?: boolean; children: React.ReactNode }) {
   return (
-    <li className="flex items-center justify-center text-ink-2" aria-hidden>
-      <ArrowRight className="hidden size-5 lg:block" />
-      <ArrowDown className="size-5 lg:hidden" />
-    </li>
+    <div className="p-5 lg:p-7">
+      <dt className="text-sm font-semibold text-ink-2">{label}</dt>
+      <dd className={clsx('num mt-2 text-[22px] font-semibold whitespace-nowrap lg:text-2xl', good && 'text-good-text')}>{children}</dd>
+      <dd className={clsx('mt-1 flex items-center gap-1.5 text-sm', good ? 'font-semibold text-good-text' : 'text-ink-2')}>{note}</dd>
+    </div>
   )
 }
 
-// --------------------------------------------------------------- kinds
+const STEPS: { step: StepName; title: string; text: string }[] = [
+  { step: 'detect', title: 'Detect', text: 'Every symbol is compared. Rounding is closed on the spot; everything else becomes a break.' },
+  { step: 'explain', title: 'Explain', text: 'The AI reads the fills and the settlement, then suggests a likely cause with its evidence.' },
+  { step: 'fix', title: 'Fix', text: 'Plain code works out a correction and checks it against the figures. A person approves it.' },
+  { step: 'prove', title: 'Prove', text: 'The day is reconciled again. The break is gone, and the history shows who did what.' },
+]
 
-function Kinds() {
-  const { settings } = useSession()
-  const rounding = settings?.roundingThreshold ?? '0.005'
-  const critical = settings?.criticalThreshold ?? '0.1'
+function HowItWorks() {
   return (
-    <Section
-      eyebrow="Five kinds of break"
-      title="Most differences are harmless. Some are not."
-      intro="Every difference is sorted into one of five kinds the moment it is found, and handled accordingly."
-    >
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-line text-left text-xs text-ink-2">
-              <th scope="col" className="px-5 py-3 font-medium">Kind</th>
-              <th scope="col" className="px-5 py-3 font-medium">What it means</th>
-              <th scope="col" className="px-5 py-3 font-medium">What happens</th>
-            </tr>
-          </thead>
-          <tbody>
-            {KIND_ORDER.map((c) => (
-              <tr key={c} className="border-b border-line last:border-0">
-                <td className="px-5 py-3.5 whitespace-nowrap"><CategoryBadge category={c} /></td>
-                <td className="px-5 py-3.5">{categoryRule(c, rounding, critical)}</td>
-                <td className="px-5 py-3.5 whitespace-nowrap text-ink-2">{CATEGORY_ACTION[c]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Section>
-  )
-}
-
-// --------------------------------------------------------------- daily
-
-function Daily() {
-  const precision = usePrecision()
-  const steps: { icon: LucideIcon; title: string; text: string; to: string; link: string }[] = [
-    {
-      icon: ScrollText,
-      title: 'Trades are recorded',
-      text: `Every fill lands in the ledger at ${placesText(precision.ledger)}. Here you can simulate them.`,
-      to: '/trades',
-      link: 'Trades',
-    },
-    {
-      icon: ListChecks,
-      title: 'The settlement file arrives',
-      text: `The next business day (T+1), the clearing house sends what it settled, at ${placesText(precision.settlement)}. Generate one, or upload a CSV.`,
-      to: '/settlement',
-      link: 'Settlement',
-    },
-    {
-      icon: Workflow,
-      title: 'Reconciliation runs',
-      text: 'Each symbol is compared. Rounding is closed automatically; everything else becomes an open break.',
-      to: '/runs',
-      link: 'Runs',
-    },
-    {
-      icon: GitCompareArrows,
-      title: 'A person works the breaks',
-      text: 'Review, escalate or close each open break with a note. Every step is kept in the audit trail.',
-      to: '/breaks',
-      link: 'Breaks',
-    },
-  ]
-  return (
-    <Section eyebrow="A day in the life" title="Four steps, every business day">
-      <ol className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {steps.map((s, i) => (
-          <li key={s.title} className="flex flex-col rounded-lg border border-line bg-surface p-5">
-            <div className="mb-4 flex items-center gap-3">
-              <span className="grid size-8 place-items-center rounded-full bg-accent-wash text-sm font-semibold">{i + 1}</span>
-              <s.icon className="size-4 text-ink-2" aria-hidden />
-            </div>
-            <div className="font-medium">{s.title}</div>
-            <p className="mt-1 flex-1 text-sm leading-relaxed text-ink-2">{s.text}</p>
-            <Link to={s.to} className="mt-4 inline-flex items-center gap-1 text-sm text-accent-text hover:underline">
-              {s.link} <ArrowRight className="size-3.5" aria-hidden />
-            </Link>
+    <section id="how" className="mx-auto max-w-[1280px] px-4 py-16 sm:px-8">
+      <h2 className="display text-[28px] leading-tight font-semibold sm:text-[34px]">Four steps, every morning</h2>
+      <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+        {STEPS.map((s, i) => (
+          <li key={s.step}>
+            <Reveal delay={i * 90} className="h-full rounded-lg border border-line bg-surface p-4 max-sm:flex max-sm:items-center max-sm:gap-4 lg:p-6">
+              <StepArt step={s.step} className="shrink-0 max-sm:w-28 sm:w-full" />
+              <div>
+                <h3 className="text-lg font-semibold sm:mt-4">{s.title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-ink-2">{s.text}</p>
+              </div>
+            </Reveal>
           </li>
         ))}
       </ol>
-    </Section>
+    </section>
   )
 }
 
-// ------------------------------------------------------------ glossary
+const PREVIEW_ROWS: { symbol: string; kind: BreakCategory; difference: string; cause: string }[] = [
+  { symbol: 'AAPL', kind: 'CRITICAL', difference: '+0.26784376', cause: 'Duplicate fill' },
+  { symbol: 'MSFT', kind: 'MISSING_SETTLEMENT', difference: '+1.20307988', cause: 'Fill booked on the wrong date' },
+  { symbol: 'IBM', kind: 'MISSING_INTERNAL', difference: '-10.00000000', cause: 'A fill is missing from our ledger' },
+]
 
-function Glossary() {
-  const precision = usePrecision()
+/** What the dashboard looks like, with example figures. */
+function Preview() {
   return (
-    <Section eyebrow="Words you’ll see" title="Glossary">
-      <dl className="grid gap-x-10 gap-y-5 rounded-lg border border-line bg-surface p-6 md:grid-cols-2">
-        {Object.values(glossary(precision)).map((g) => (
-          <div key={g.term}>
-            <dt className="text-sm font-medium">{g.term}</dt>
-            <dd className="mt-1 text-sm leading-relaxed text-ink-2">{g.text}</dd>
+    <section className="mx-auto max-w-[1280px] px-4 pb-20 sm:px-8">
+      <Reveal className="rounded-lg border border-axis bg-surface">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3 text-sm sm:px-8">
+          <Brand />
+          <span className="text-ink-2">Example data</span>
+        </div>
+        <div className="grid grid-cols-1 items-center gap-8 p-5 sm:p-8 lg:grid-cols-[1fr_1.4fr]">
+          <div>
+            <h2 className="display text-[28px] leading-tight font-semibold sm:text-[32px]">3 breaks need your attention.</h2>
+            <p className="mt-2 text-sm text-ink-2">11 symbols compared. 7 rounding differences closed for you.</p>
+            <Link to="/dashboard" className={clsx(primaryLink, 'mt-6')}>
+              Open the app
+            </Link>
           </div>
-        ))}
-      </dl>
-    </Section>
-  )
-}
-
-function Footer() {
-  const apiDocs = useApiDocs()
-  return (
-    <footer className="flex flex-col items-center gap-4 border-t border-line py-12 text-center">
-      <p className="display text-3xl font-[450]">Ready to see it work?</p>
-      <div className="flex flex-wrap justify-center gap-3">
-        <Link
-          to="/tour"
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:brightness-110"
-        >
-          <Compass className="size-4" aria-hidden /> Guided tour
-        </Link>
-        {apiDocs && (
-          <a
-            href="/swagger-ui.html"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-wash"
-          >
-            <BookOpen className="size-4" aria-hidden /> API reference
-          </a>
-        )}
-      </div>
-    </footer>
-  )
-}
-
-function Section({
-  eyebrow,
-  title,
-  intro,
-  children,
-}: {
-  eyebrow: string
-  title: string
-  intro?: string
-  children: React.ReactNode
-}) {
-  return (
-    <section className="border-t border-line py-14">
-      <p className="ledger-label text-critical-text">{eyebrow}</p>
-      <h2 className="display mt-3 text-[2.2rem] leading-tight font-[450]">{title}</h2>
-      {intro && <p className="mt-2 max-w-2xl text-ink-2">{intro}</p>}
-      <div className="mt-8">{children}</div>
+          <ul className="divide-y divide-line rounded-lg border border-line">
+            {PREVIEW_ROWS.map((row) => (
+              <li key={row.symbol} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3.5 text-sm sm:grid-cols-[3.5rem_10.5rem_7.500rem_1fr]">
+                <span className="flex items-center gap-2 sm:contents">
+                  <span className="num font-semibold">{row.symbol}</span>
+                  <span><CategoryBadge category={row.kind} /></span>
+                </span>
+                <span className="num text-right font-semibold">{row.difference}</span>
+                <span className="text-ink-2 max-sm:col-span-2 sm:pl-2">{row.cause}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Reveal>
     </section>
   )
 }

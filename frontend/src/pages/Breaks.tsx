@@ -2,12 +2,13 @@ import { useSearchParams } from 'react-router'
 import { CircleCheck, Sparkles, X } from 'lucide-react'
 import type { BreakCategory, BreakStatus } from '../api/client'
 import { useBreaks, useSettings, useTriageDate } from '../api/hooks'
+import { CategoryBadge } from '../components/badges'
 import { BreakPanel } from '../components/BreakPanel'
 import { BreaksTable, type BreakSort } from '../components/BreaksTable'
 import { Button, Card, Empty, ErrorBox, Field, Input, PageHeader, Select, Spinner } from '../components/ui'
 import { HowToRead, Term } from '../components/help'
 import { Link } from 'react-router'
-import { CATEGORIES, CATEGORY_LABEL, STATUSES, STATUS_LABEL } from '../lib/breaks'
+import { CATEGORIES, CATEGORY_ACTION, CATEGORY_LABEL, STATUSES, STATUS_LABEL, categoryRule } from '../lib/breaks'
 import { longDate } from '../lib/calendar'
 import { count } from '../lib/format'
 import { useSession } from '../state/session'
@@ -82,7 +83,7 @@ export function BreaksPage() {
             : tradeDate && `Differences found for trades on ${longDate(tradeDate)}. Click one to see the numbers and act on it.`
         }
       />
-      <HowToRead id="breaks">
+      <HowToRead>
         <p>
           A <Term k="break">break</Term> is one symbol where our ledger and the clearing house disagree. By default this list
           shows only <Term k="open">open</Term> breaks: the ones that need a person.
@@ -92,16 +93,26 @@ export function BreaksPage() {
           was settled. <strong>Click a row</strong> to open it, then <em>Start review</em>, <em>Escalate</em> or{' '}
           <em>Close</em> it with a short note. Every action goes into the break’s <Term k="audit">audit trail</Term>.
         </p>
-        <p className="text-ink-2">
-          Rounding breaks are closed automatically, so you’ll only see them with “All statuses”.
+        <p>
+          The AI suggests a likely cause for each break. When the app can work out a correction, it shows a{' '}
+          <strong>Proposed fix</strong> that you can approve.
         </p>
+        <dl className="grid gap-x-6 gap-y-2 border-t border-line pt-3 sm:grid-cols-[auto_1fr_auto]">
+          {CATEGORIES.map((c) => (
+            <div key={c} className="contents">
+              <dt><CategoryBadge category={c} /></dt>
+              <dd>{categoryRule(c, settings.data?.roundingThreshold ?? '0.005', settings.data?.criticalThreshold ?? '0.1')}</dd>
+              <dd className="font-medium text-ink max-sm:mb-2">{CATEGORY_ACTION[c]}</dd>
+            </div>
+          ))}
+        </dl>
       </HowToRead>
 
       <Card bodyClassName="p-0">
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+        <div className="grid grid-cols-2 gap-3 border-b border-line p-4 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
           <Field label="Status">
             <Select value={statusParam} onChange={(e) => update({ status: e.target.value === 'open' ? null : e.target.value })}>
-              <option value="open">Open: needs a person</option>
+              <option value="open">Open</option>
               <option value="all">All statuses</option>
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
@@ -149,7 +160,7 @@ export function BreaksPage() {
 
         <div className="flex items-center justify-between px-4 py-2.5 text-xs text-ink-2" aria-live="polite">
           <span>{total === undefined ? ' ' : `${count(total)} ${total === 1 ? 'break' : 'breaks'}`}</span>
-          <span>{statusParam === 'open' ? 'Open = detected, under review or escalated' : ''}</span>
+          <span className="hidden sm:inline">{statusParam === 'open' ? 'Open = detected, under review or escalated' : ''}</span>
         </div>
 
         {breaks.isPending && <Spinner />}

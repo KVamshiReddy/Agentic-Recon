@@ -38,7 +38,7 @@ export function PositionsPage() {
           `How many shares of each stock we hold for ${longDate(tradeDate)}, by our books and by the clearing house.`
         }
       />
-      <HowToRead id="positions">
+      <HowToRead>
         <p>
           Each row is one stock. <strong>Ledger</strong> is the total from our own <Term k="ledger">ledger</Term>, to{' '}
           {placesText(precision.ledger)}. <strong>Settled</strong> is the total in the clearing house’s{' '}
@@ -54,7 +54,7 @@ export function PositionsPage() {
       {positions.error && <ErrorBox error={positions.error} onRetry={() => void positions.refetch()} />}
       {positions.data && (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <Stat label="Symbols" value={count(total)} />
             <Stat label="Match exactly" value={count(matched)} note={`Ledger already at ${placesDp(precision.settlement)}`} />
             <Stat label="Rounding only" value={count(rounding)} note="Expected; auto-resolved by a run" />

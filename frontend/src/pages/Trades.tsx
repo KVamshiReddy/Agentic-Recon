@@ -42,7 +42,7 @@ export function TradesPage() {
         title="Trades"
         subtitle={tradeDate && `Every trade in our ledger for ${longDate(tradeDate)}.`}
       />
-      <HowToRead id="trades">
+      <HowToRead>
         <p>
           Each row is one fill: a customer bought or sold a dollar amount of a stock, which works out to a fraction of a
           share. Our <Term k="ledger">ledger</Term> keeps that share count to {placesText(precision.ledger)}. Buys add to the day’s

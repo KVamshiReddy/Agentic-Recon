@@ -1,8 +1,9 @@
 import { clsx } from 'clsx'
-import { ChevronLeft, ChevronRight, CircleAlert, Inbox, LoaderCircle, Minus, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, Minus, Plus } from 'lucide-react'
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { ApiError, type PageMeta } from '../api/client'
 import { count } from '../lib/format'
+import { ReadingArt, StatusArt } from './art'
 
 export { clsx }
 
@@ -10,10 +11,10 @@ export { clsx }
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="rise mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="display text-[2.4rem] leading-[1.05] font-[450] text-ink">{title}</h1>
-        {subtitle && <p className="mt-2 max-w-3xl text-[15px] text-ink-2">{subtitle}</p>}
+        <h1 className="display text-[26px] leading-tight font-semibold text-ink sm:text-[32px]">{title}</h1>
+        {subtitle && <p className="mt-1.5 max-w-3xl text-sm text-ink-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -33,35 +34,41 @@ export function Card({
   actions?: ReactNode
   children: ReactNode
   className?: string
+  /** Replaces the usual padding, e.g. "p-0" for a table that fills the card. */
   bodyClassName?: string
 }) {
   return (
-    <section className={clsx('rounded-lg border border-line bg-surface shadow-paper', className)}>
+    <section className={clsx('rounded-lg border border-line bg-surface', bodyClassName === 'p-0' && 'overflow-hidden', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-3.5">
           <div>
-            {title && <h2 className="display text-[17px] font-semibold">{title}</h2>}
+            {title && <h2 className="text-base font-semibold">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-xs text-ink-2">{subtitle}</p>}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className={clsx('p-5', bodyClassName)}>{children}</div>
+      <div className={bodyClassName ?? 'p-5'}>{children}</div>
     </section>
   )
 }
 
-/** Stat tile: label, value, optional note. A whole-number value counts up when it appears or changes. */
-export function Stat({ label, value, note, hero }: { label: ReactNode; value: ReactNode; note?: ReactNode; hero?: boolean }) {
+/** Stat tile: value, label, optional note. A whole-number value counts up when it appears or changes. */
+export function Stat({ label, value, note, tone }: { label: ReactNode; value: ReactNode; note?: ReactNode; tone?: keyof typeof STAT_TONE }) {
   return (
-    <div className="relative overflow-hidden rounded-lg border border-line bg-surface px-5 py-4 shadow-paper">
-      <div className="flex items-center gap-1.5 text-xs text-ink-2">{label}</div>
-      <div className={clsx('display mt-1 leading-none font-[500] [font-variant-numeric:lining-nums_tabular-nums]', hero ? 'text-6xl' : 'text-4xl')}>
+    <div className="rounded-lg border border-line bg-surface px-4 py-4 sm:px-6 sm:py-5">
+      <div className={clsx('num text-[26px] leading-none font-semibold', tone && STAT_TONE[tone])}>
         {typeof value === 'string' && WHOLE_NUMBER.test(value) ? <CountUp text={value} /> : value}
       </div>
-      {note && <div className="mt-2 text-xs text-ink-2">{note}</div>}
+      <div className="mt-2 flex items-center gap-1.5 text-sm">{label}</div>
+      {note && <div className="mt-1 text-xs text-ink-2">{note}</div>}
     </div>
   )
+}
+
+const STAT_TONE = {
+  person: 'text-serious',
+  good: 'text-good',
 }
 
 const WHOLE_NUMBER = /^\d{1,3}(,\d{3})*$/
@@ -134,10 +141,10 @@ export function Button({
       disabled={disabled || busy}
       className={clsx(
         'inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150',
-        'active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100',
-        size === 'sm' ? 'h-8 px-2.5 text-xs' : 'h-9 px-3.5 text-sm',
-        variant === 'primary' && 'bg-accent text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)] hover:brightness-110 hover:shadow-[inset_0_-2px_0_rgba(0,0,0,0.18),0_6px_16px_-8px_var(--accent)]',
-        variant === 'secondary' && 'border border-line bg-surface shadow-[0_1px_0_var(--line)] hover:border-axis hover:bg-wash',
+        'active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100',
+        size === 'sm' ? 'h-8 px-2.5 text-xs' : 'h-10 px-4 text-sm',
+        variant === 'primary' && 'bg-accent text-white hover:bg-[#85202e]',
+        variant === 'secondary' && 'border border-axis bg-surface hover:border-ink-2 hover:bg-wash',
         variant === 'ghost' && 'text-ink-2 hover:bg-wash hover:text-ink',
         variant === 'danger' && 'bg-critical text-white hover:brightness-110',
         className,
@@ -151,7 +158,7 @@ export function Button({
 }
 
 const fieldClass =
-  'h-9 w-full rounded-md border border-line bg-surface px-3 text-sm placeholder:text-ink-2 transition-[border-color,box-shadow] duration-150 hover:border-axis focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-wash)] focus:outline-none disabled:opacity-50'
+  'h-10 w-full rounded-md border border-axis bg-surface px-3 text-sm placeholder:text-ink-2 transition-[border-color,box-shadow] duration-150 hover:border-ink-2 focus:border-house focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--house)_18%,transparent)] focus:outline-none disabled:opacity-50'
 
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={clsx(fieldClass, className)} {...rest} />
@@ -159,7 +166,7 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={clsx(fieldClass, 'pr-8', className)} {...rest}>
+    <select className={clsx(fieldClass, 'pr-1', className)} {...rest}>
       {children}
     </select>
   )
@@ -273,7 +280,7 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'inline-flex h-7 items-center gap-1 rounded-[5px] px-2.5 text-xs font-medium transition-colors duration-150',
+            'inline-flex h-7 items-center gap-1 rounded-sm px-2.5 text-xs font-medium transition-colors duration-150',
             value === o.value ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.12)]' : 'text-ink-2 hover:text-ink',
           )}
         >
@@ -286,14 +293,12 @@ export function Segmented<T extends string>({
 
 // ---------------------------------------------------------------- states
 
-/** Loading: a pen stroke moving along a line, with the label underneath. */
+/** Loading: a wave along a row of figures, with the label underneath. */
 export function Spinner({ label = 'Loading' }: { label?: string }) {
   return (
     <div className="fade-in flex flex-col items-center justify-center gap-3 py-12 text-sm text-ink-2" role="status">
-      <div className="w-40 border-b border-line">
-        <div className="pen-line" />
-      </div>
-      <span className="display-italic text-[15px]">{label}…</span>
+      <ReadingArt className="w-40" />
+      <span>{label}…</span>
     </div>
   )
 }
@@ -328,8 +333,8 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="rise flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-      <div className="text-ink-2">{icon ?? <Inbox className="size-6" aria-hidden />}</div>
-      <div className="display text-lg font-medium">{title}</div>
+      {icon ? <div className="text-ink-2">{icon}</div> : <StatusArt mood="waiting" className="mb-1 h-20" />}
+      <div className="display text-lg font-semibold">{title}</div>
       {children && <div className="max-w-md text-sm text-ink-2">{children}</div>}
     </div>
   )
@@ -339,7 +344,7 @@ export function Empty({ title, children, icon }: { title: string; children?: Rea
 
 export function Table({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full border-collapse text-sm">{children}</table>
     </div>
   )
@@ -361,7 +366,7 @@ export function Th({
       scope="col"
       aria-sort={sort}
       className={clsx(
-        'border-b-2 border-double border-axis px-4 py-2.5 font-mono text-[10.5px] font-medium tracking-[0.12em] whitespace-nowrap text-ink-2 uppercase',
+        'border-b border-line bg-wash px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-ink-2',
         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
         className,
       )}
@@ -385,7 +390,7 @@ export function Td({
   return (
     <td
       className={clsx(
-        'border-b border-line px-4 py-2.5 whitespace-nowrap transition-colors duration-150',
+        'border-b border-line px-4 py-3 whitespace-nowrap transition-colors duration-150',
         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
         numeric && 'num font-mono text-[13px]',
         className,
