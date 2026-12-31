@@ -45,10 +45,10 @@ function ThemedToaster() {
         style: {
           background: 'var(--surface)',
           color: 'var(--ink)',
-          border: '1px solid var(--line)',
+          border: '1px solid var(--axis)',
           borderLeft: '3px solid var(--accent)',
-          borderRadius: '6px',
-          boxShadow: 'var(--paper-shadow)',
+          borderRadius: 'var(--radius-md)',
+          boxShadow: '0 8px 24px -12px rgba(28, 25, 23, 0.3)',
           fontFamily: 'var(--font-sans)',
         },
       }}
@@ -64,7 +64,7 @@ createRoot(document.getElementById('root')!).render(
           <SessionProvider>
             <Routes>
               <Route path="login" element={<LoginPage />} />
-              <Route index element={<AuthGate><HomePage /></AuthGate>} />
+              <Route index element={<HomePage />} />
               <Route element={<AuthGate><Layout /></AuthGate>}>
                 <Route path="dashboard" element={<DashboardPage />} />
                 <Route path="tour" element={<TourPage />} />

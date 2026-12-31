@@ -43,7 +43,7 @@ export function RunsPage() {
         }
       />
 
-      <HowToRead id="runs">
+      <HowToRead>
         <p>
           A <Term k="run">run</Term> compares our ledger with the settlement file for one trade date. The chart shows,
           for each run, how many differences were <span className="font-medium">closed automatically</span> (rounding) and

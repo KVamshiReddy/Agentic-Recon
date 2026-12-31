@@ -3,6 +3,7 @@ package com.agenticrecon.config;
 import com.agenticrecon.audit.AuditService;
 import com.agenticrecon.breaks.Break;
 import com.agenticrecon.breaks.BreakRepository;
+import com.agenticrecon.fix.FixFinder;
 import com.agenticrecon.ledger.TradeRecordRepository;
 import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.settlement.AiColumnSuggester;
@@ -55,6 +56,7 @@ public class AiConfig {
                                      TradeRecordRepository tradeRecordRepository,
                                      SettlementRecordRepository settlementRecordRepository,
                                      BreakRepository breakRepository, AuditService auditService,
+                                     FixFinder fixFinder,
                                      @Value("${app.triage.max-tool-rounds}") int maxToolRounds) {
         ChatModel model = chatModel.getIfAvailable();
         if (model == null) {
@@ -62,7 +64,7 @@ public class AiConfig {
         }
         log.info("AI break triage is on, at most {} rounds of tool calls per break", maxToolRounds);
         return new AiBreakTriager(model, objectMapper, tradeRecordRepository, settlementRecordRepository,
-                breakRepository, auditService, maxToolRounds);
+                breakRepository, auditService, fixFinder, maxToolRounds);
     }
 
     /** Used when no AI is configured. */

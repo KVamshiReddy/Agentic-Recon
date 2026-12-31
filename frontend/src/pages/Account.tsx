@@ -29,7 +29,7 @@ export function AccountPage() {
   return (
     <>
       <PageHeader title="Account & access" subtitle="Your password, the people of your company, and keys for agents." />
-      <HowToRead id="account">
+      <HowToRead>
         <p>
           Everyone signs in with their own username, and the audit trail records it for everything they do. An{' '}
           <strong>admin</strong> can also change the profile and manage the people and API keys below.
@@ -179,10 +179,10 @@ function PersonRow({ person }: { person: UserAccount }) {
           {person.platformAdmin && <span className="ml-2 text-xs text-ink-2">platform admin</span>}
         </Td>
         <Td>
-          <Input value={displayName} maxLength={200} onChange={(e) => setDisplayName(e.target.value)} aria-label="Name" className="h-8 w-44" />
+          <Input value={displayName} maxLength={200} onChange={(e) => setDisplayName(e.target.value)} aria-label="Name" className="h-8 w-44 min-w-36" />
         </Td>
         <Td>
-          <Select value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role" className="h-8 w-36" disabled={isMe}>
+          <Select value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role" className="h-8 w-36 min-w-28" disabled={isMe}>
             <option value="OPERATOR">Operator</option>
             <option value="ADMIN">Admin</option>
           </Select>

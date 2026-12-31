@@ -11,6 +11,7 @@ import com.agenticrecon.common.TradingCalendar;
 import com.agenticrecon.reconciliation.ReconciliationRun;
 import com.agenticrecon.reconciliation.ReconciliationRunRepository;
 import com.agenticrecon.reconciliation.RunStatus;
+import com.agenticrecon.triage.BreakTriageService;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MultiGauge;
@@ -23,9 +24,11 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -36,7 +39,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>each run that ended FAILED, including runs cut off by a shutdown and
  *       marked FAILED at startup;</li>
  *   <li>each run that found serious breaks ({@link BreakCategory#SERIOUS}): one alert
- *       per run, largest differences first. After a rerun, only new or changed ones;</li>
+ *       per run, largest differences first. After a rerun, only new or changed ones.
+ *       With AI on, the largest few are triaged first and the alert says what was found;</li>
  *   <li>breaks still open more than {@code app.monitoring.ageing-business-days}
  *       trading days after their trade date. Each break is reported once, when
  *       it starts ageing, not again at every check.</li>
@@ -71,6 +75,10 @@ public class OperationsMonitor {
     private final Clock clock;
     private final MonitoringProperties properties;
     private final List<AlertNotifier> notifiers;
+    private final BreakTriageService triageService;
+
+    /** Runs whose alert is still waiting to be sent: the AI isn't asked again at every try. */
+    private final Set<String> triagedRuns = new HashSet<>();
 
     private final MultiGauge openBreaks;
     private final MultiGauge ageingBreaks;
@@ -79,7 +87,7 @@ public class OperationsMonitor {
     public OperationsMonitor(BreakRepository breakRepository, ReconciliationRunRepository runRepository,
                              CompanyRepository companyRepository, TradingCalendar calendar, Clock clock,
                              MonitoringProperties properties, List<AlertNotifier> notifiers,
-                             MeterRegistry registry) {
+                             BreakTriageService triageService, MeterRegistry registry) {
         this.breakRepository = breakRepository;
         this.runRepository = runRepository;
         this.companyRepository = companyRepository;
@@ -87,6 +95,7 @@ public class OperationsMonitor {
         this.clock = clock;
         this.properties = properties;
         this.notifiers = notifiers;
+        this.triageService = triageService;
 
         this.openBreaks = MultiGauge.builder("recon.breaks.open")
                 .description("Open breaks (detected, under review or escalated)")
@@ -209,6 +218,10 @@ public class OperationsMonitor {
             List<Break> serious = entry.getValue();
             serious.sort(Comparator.comparing((Break b) -> b.getDifference().abs()).reversed());
 
+            if (triagedRuns.add(entry.getKey())) {
+                triageService.triageAutomatically(serious);
+            }
+
             Break first = serious.get(0);
             String summary = serious.size() + " serious break(s) to look at for trade date "
                     + first.getTradeDate() + ".";
@@ -217,9 +230,14 @@ public class OperationsMonitor {
             for (Break b : serious) {
                 reported.add(b.getId());
                 if (details.size() < MAX_SERIOUS_BREAKS) {
-                    details.add(b.getSymbol() + " " + b.getCategory() + ", difference " + plain(b.getDifference())
+                    String line = b.getSymbol() + " " + b.getCategory() + ", difference " + plain(b.getDifference())
                             + " (ledger " + plain(b.getInternalPosition())
-                            + ", settlement " + plain(b.getSettlementPosition()) + ")");
+                            + ", settlement " + plain(b.getSettlementPosition()) + ")";
+                    String likelyCause = triageService.likelyCause(b);
+                    if (likelyCause != null) {
+                        line += "\n    AI suggestion: " + likelyCause;
+                    }
+                    details.add(line);
                 }
             }
             if (serious.size() > MAX_SERIOUS_BREAKS) {
@@ -231,6 +249,7 @@ public class OperationsMonitor {
             alerts.add(alert);
             if (notifyAll(alert)) {
                 breakRepository.markSeriousReported(reported, calendar.now());
+                triagedRuns.remove(entry.getKey());
             }
         }
         return alerts;

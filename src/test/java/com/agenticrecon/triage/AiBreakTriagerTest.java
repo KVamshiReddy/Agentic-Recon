@@ -5,9 +5,13 @@ import com.agenticrecon.breaks.Break;
 import com.agenticrecon.breaks.BreakCategory;
 import com.agenticrecon.breaks.BreakRepository;
 import com.agenticrecon.breaks.BreakStatus;
+import com.agenticrecon.fix.FixFinder;
+import com.agenticrecon.fix.FixKind;
+import com.agenticrecon.fix.ProposedFix;
 import com.agenticrecon.ledger.TradeRecordRepository;
 import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.settlement.SettlementRecordRepository;
+import com.agenticrecon.triage.TriageFinding.Cause;
 import com.agenticrecon.triage.TriageFinding.Confidence;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -42,6 +46,7 @@ class AiBreakTriagerTest {
             ```""";
 
     private final AuditService auditService = mock(AuditService.class);
+    private final FixFinder fixFinder = mock(FixFinder.class);
 
     @Test
     void readsAnAnswerWrappedInTextAndACodeFence() {
@@ -61,6 +66,16 @@ class AiBreakTriagerTest {
         assertThat(triager.check("{\"nextStep\": \"x\", \"escalate\": true}")).isNull();
         assertThat(triager.check("{\"likelyCause\": \"x\", \"escalate\": true}")).isNull();
         assertThat(triager.check("{\"likelyCause\": \"x\", \"nextStep\": \"y\", \"escalate\": \"yes\"}")).isNull();
+    }
+
+    @Test
+    void readsTheCauseAndTreatsAnUnlistedOneAsUnknown() {
+        AiBreakTriager triager = triager(answering(GOOD_ANSWER), 3);
+        String rest = "\"likelyCause\": \"x\", \"nextStep\": \"y\", \"escalate\": true}";
+
+        assertThat(triager.check("{\"cause\": \"duplicate_fill\", " + rest).cause()).isEqualTo(Cause.DUPLICATE_FILL);
+        assertThat(triager.check("{\"cause\": \"SUNSPOTS\", " + rest).cause()).isEqualTo(Cause.UNKNOWN);
+        assertThat(triager.check("{" + rest).cause()).isEqualTo(Cause.UNKNOWN);
     }
 
     @Test
@@ -84,7 +99,8 @@ class AiBreakTriagerTest {
         assertThat(finding.nextStep()).isEqualTo("Close it as explained.");
         String sent = model.userMessages.get(0);
         assertThat(sent).contains("\"symbol\":\"AAPL\"", "\"kind\":\"CRITICAL\"",
-                "\"differenceLedgerMinusSettled\":\"0.50000000\"", "\"settlementDecimalPlaces\":2");
+                "\"differenceLedgerMinusSettled\":\"0.50000000\"", "\"settlementDecimalPlaces\":2",
+                "\"direction\":\"our ledger has more than was settled\"");
         assertThat(sent).doesNotContain("companyId", "user_");
     }
 
@@ -104,6 +120,39 @@ class AiBreakTriagerTest {
         assertThatThrownBy(() -> triager(endless, 2).investigate(criticalBreak(), profile()))
                 .isInstanceOf(TriageFailedException.class)
                 .hasMessageContaining("stopped after 2 rounds");
+    }
+
+    @Test
+    void aCauseTheFiguresRuleOutIsSentBackOnce() {
+        // Our ledger has more than was settled, so no fill can be missing from it.
+        RecordingModel model = answering(answerWithCause("MISSING_FILL"), answerWithCause("UNKNOWN"));
+
+        TriageFinding finding = triager(model, 3).investigate(criticalBreak(), profile());
+
+        assertThat(finding.cause()).isEqualTo(Cause.UNKNOWN);
+        assertThat(model.userMessages).anySatisfy(sent -> assertThat(sent)
+                .contains("MISSING_FILL").contains("our ledger has more than was settled"));
+    }
+
+    @Test
+    void anAnswerThatOverlooksAProvenFixIsSentBack() {
+        when(fixFinder.find(any(), any())).thenReturn(List.of(new ProposedFix(FixKind.CANCEL_DUPLICATE, "F2",
+                LocalDate.of(2026, 12, 10), null, "Fill F2 looks like a second copy of F1.")));
+        RecordingModel model = answering(answerWithCause("UNKNOWN"), answerWithCause("DUPLICATE_FILL"));
+
+        assertThat(triager(model, 3).investigate(criticalBreak(), profile()).cause()).isEqualTo(Cause.DUPLICATE_FILL);
+    }
+
+    @Test
+    void anAnswerThatStaysImpossibleIsRefused() {
+        for (String cause : List.of("MISSING_FILL", "DUPLICATE_FILL", "WRONG_TRADE_DATE", "NOT_SETTLED")) {
+            RecordingModel model = answering(answerWithCause(cause));
+
+            assertThatThrownBy(() -> triager(model, 3).investigate(criticalBreak(), profile()))
+                    .as(cause)
+                    .isInstanceOf(TriageFailedException.class)
+                    .hasMessageContaining("contradicts the figures");
+        }
     }
 
     @Test
@@ -132,21 +181,27 @@ class AiBreakTriagerTest {
 
     private AiBreakTriager triager(ChatModel model, int maxToolRounds) {
         return new AiBreakTriager(model, new ObjectMapper(), mock(TradeRecordRepository.class),
-                mock(SettlementRecordRepository.class), mock(BreakRepository.class), auditService, maxToolRounds);
+                mock(SettlementRecordRepository.class), mock(BreakRepository.class), auditService,
+                fixFinder, maxToolRounds);
     }
 
-    private static RecordingModel answering(String answer) {
-        return new RecordingModel(answer);
+    private static RecordingModel answering(String... answers) {
+        return new RecordingModel(answers);
     }
 
-    /** Answers with fixed text and remembers what it was sent. */
+    private static String answerWithCause(String cause) {
+        return "{\"cause\": \"" + cause + "\", \"likelyCause\": \"x\", \"nextStep\": \"y\", \"escalate\": true}";
+    }
+
+    /** Answers with fixed texts, repeating the last, and remembers what it was sent. */
     private static final class RecordingModel implements ChatModel {
 
-        private final String answer;
+        private final String[] answers;
+        private int calls;
         private final List<String> userMessages = new ArrayList<>();
 
-        private RecordingModel(String answer) {
-            this.answer = answer;
+        private RecordingModel(String... answers) {
+            this.answers = answers;
         }
 
         @Override
@@ -154,6 +209,8 @@ class AiBreakTriagerTest {
             for (Message message : prompt.getUserMessages()) {
                 userMessages.add(message.getText());
             }
+            String answer = answers[Math.min(calls, answers.length - 1)];
+            calls++;
             return new ChatResponse(List.of(new Generation(new AssistantMessage(answer))));
         }
 

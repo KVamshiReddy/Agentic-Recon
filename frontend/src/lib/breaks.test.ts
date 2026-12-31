@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canMoveTo, isOpen } from './breaks'
+import { breakSentence, canMoveTo, isOpen } from './breaks'
 
 describe('break transitions (mirror of the backend state machine)', () => {
   it('lets an operator review, escalate or close a detected break', () => {
@@ -19,5 +19,25 @@ describe('break transitions (mirror of the backend state machine)', () => {
       expect(canMoveTo(s, 'CLOSED')).toBe(false)
       expect(isOpen(s)).toBe(false)
     }
+  })
+})
+
+describe('breakSentence', () => {
+  it('says which side has more', () => {
+    expect(breakSentence({ internalPosition: '0.52784376', settlementPosition: '0.26', difference: '0.26784376' })).toBe(
+      'Our ledger has 0.26784376 more shares than were settled.',
+    )
+    expect(breakSentence({ internalPosition: '1.00000000', settlementPosition: '2.00', difference: '-1.00000000' })).toBe(
+      'Our ledger has 1 fewer shares than were settled.',
+    )
+  })
+
+  it('says when one side has nothing', () => {
+    expect(breakSentence({ internalPosition: '1200.50000000', settlementPosition: null, difference: '1200.50000000' })).toBe(
+      'The clearing house settled none of our 1,200.5 shares.',
+    )
+    expect(breakSentence({ internalPosition: null, settlementPosition: '10.00', difference: '-10.00' })).toBe(
+      'The clearing house settled 10 shares we have no trades for.',
+    )
   })
 })

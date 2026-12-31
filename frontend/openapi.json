@@ -335,6 +335,47 @@
         "required" : [ "breakId", "reason", "symbol" ],
         "type" : "object"
       },
+      "FixRequest" : {
+        "properties" : {
+          "fillId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "CANCEL_DUPLICATE", "MOVE_TRADE_DATE" ],
+            "type" : "string"
+          },
+          "moveTo" : {
+            "format" : "date",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fillId", "kind", "tradeDate" ],
+        "type" : "object"
+      },
+      "FixResult" : {
+        "properties" : {
+          "cleared" : {
+            "type" : "boolean"
+          },
+          "fix" : {
+            "$ref" : "#/components/schemas/ProposedFix"
+          },
+          "reconciled" : {
+            "type" : "boolean"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "cleared", "fix", "reconciled", "symbol" ],
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "password" : {
@@ -572,6 +613,31 @@
           }
         },
         "required" : [ "autoResolveEnabled", "code", "criticalThreshold", "ledgerScale", "name", "roundingThreshold", "settlementRounding", "settlementScale", "updatedAt", "updatedBy" ],
+        "type" : "object"
+      },
+      "ProposedFix" : {
+        "properties" : {
+          "explanation" : {
+            "type" : "string"
+          },
+          "fillId" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "CANCEL_DUPLICATE", "MOVE_TRADE_DATE" ],
+            "type" : "string"
+          },
+          "moveTo" : {
+            "format" : "date",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tradeDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "explanation", "fillId", "kind", "moveTo", "tradeDate" ],
         "type" : "object"
       },
       "RunResponse" : {
@@ -1791,6 +1857,71 @@
           }
         },
         "tags" : [ "break-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}/fixes" : {
+      "get" : {
+        "operationId" : "proposed",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ProposedFix"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fix-controller" ]
+      }
+    },
+    "/api/breaks/{breakId}/fixes/approve" : {
+      "post" : {
+        "operationId" : "approve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "breakId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FixRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fix-controller" ]
       }
     },
     "/api/breaks/{breakId}/notes" : {

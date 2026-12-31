@@ -3,7 +3,6 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import {
   BookOpen,
   Building2,
-  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -28,6 +27,7 @@ import { longDate, settlementDate } from '../lib/calendar'
 import { count } from '../lib/format'
 import { Button, clsx } from './ui'
 import { InfoTip } from './help'
+import { Brand } from './art'
 
 interface NavItem {
   to: string
@@ -62,7 +62,7 @@ const MORE_NAV: { title: string; items: NavItem[] }[] = [
     title: 'Learn',
     items: [
       { to: '/tour', label: 'Guided tour', icon: Compass, hint: 'Step-by-step demo with explanations' },
-      { to: '/', label: 'About this app', icon: House, hint: 'What it does, in plain words' },
+      { to: '/', label: 'About this app', icon: House, hint: 'The public home page' },
     ],
   },
 ]
@@ -87,12 +87,12 @@ export function Layout() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <MainBar />
         <DateBar />
       </header>
       <BackendBanner />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-8">
+      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-8 sm:py-8">
         <div key={location.pathname} className="page-in">
           <Outlet />
         </div>
@@ -106,16 +106,23 @@ function MainBar() {
   const { tradeDate } = useSession()
   const overview = useOverview(tradeDate)
   const openAll = overview.data?.openBreaksAllDates
+  const location = useLocation()
+  const tabs = useRef<HTMLElement>(null)
+
+  // On a phone the tabs scroll sideways: keep the current one in view.
+  useEffect(() => {
+    tabs.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [location.pathname])
 
   return (
-    <div className="mx-auto flex h-14 max-w-7xl items-stretch gap-6 px-4 sm:px-8">
-      <Link to="/" className="group flex shrink-0 items-center gap-2.5">
-        <img src="/favicon.svg" alt="" className="size-7 transition-transform duration-300 group-hover:-rotate-6" />
-        <Wordmark />
+    <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-6 px-4 sm:px-8 lg:h-14 lg:flex-nowrap">
+      <Link to="/" className="group flex h-12 shrink-0 items-center" aria-label="Agentic Recon: about this app">
+        <Brand />
       </Link>
 
-      <div className="flex min-w-0 flex-1 items-stretch">
-      <nav className="-mb-px flex min-w-0 items-stretch gap-1 overflow-x-auto" aria-label="Main">
+      {/* On a phone the tabs get a row of their own and scroll sideways. */}
+      <div className="order-last -mx-4 flex w-[calc(100%+2rem)] min-w-0 items-center border-t border-line px-3 py-1 sm:-mx-8 sm:w-[calc(100%+4rem)] sm:px-6 lg:order-none lg:mx-0 lg:w-auto lg:flex-1 lg:border-0 lg:p-0">
+      <nav ref={tabs} className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]" aria-label="Main">
         {MAIN_NAV.map(({ to, label, hint }) => (
           <NavLink
             key={to}
@@ -124,30 +131,20 @@ function MainBar() {
             title={hint}
             className={({ isActive }) =>
               clsx(
-                'group/tab relative flex items-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors duration-200',
-                isActive ? 'font-medium text-ink' : 'text-ink-2 hover:text-ink',
+                'flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150',
+                isActive ? 'bg-accent-wash text-accent-text' : 'text-ink-2 hover:bg-wash hover:text-ink',
               )
             }
           >
-            {({ isActive }) => (
-              <>
-                {label}
-                {to === '/breaks' && !!openAll && (
-                  <span
-                    className="num rounded-full bg-critical px-1.5 text-[10.5px] leading-[18px] font-semibold text-white"
-                    title="Open breaks, all dates"
-                  >
-                    {count(openAll)}
-                  </span>
-                )}
-                <span
-                  aria-hidden
-                  className={clsx(
-                    'absolute inset-x-2 bottom-0 h-[2.5px] origin-center rounded-t-full bg-ink transition-transform duration-300',
-                    isActive ? 'scale-x-100' : 'scale-x-0 group-hover/tab:scale-x-50 group-hover/tab:bg-axis',
-                  )}
-                />
-              </>
+            {label}
+            {to === '/breaks' && !!openAll && (
+              <span
+                key={openAll}
+                className="num fade-in rounded-full bg-serious px-1.5 text-[11px] leading-[18px] font-semibold text-white"
+                title="Open breaks, all dates"
+              >
+                {count(openAll)}
+              </span>
             )}
           </NavLink>
         ))}
@@ -202,30 +199,29 @@ function MoreMenu() {
   }, [open])
 
   return (
-    <div ref={box} className="relative flex items-stretch">
+    <div ref={box} className="relative shrink-0">
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={clsx(
-          'relative flex items-center gap-1 px-3 text-sm whitespace-nowrap transition-colors',
-          activeHere || open ? 'font-medium text-ink' : 'text-ink-2 hover:text-ink',
+          'flex h-9 items-center gap-1 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors',
+          activeHere || open ? 'bg-accent-wash text-accent-text' : 'text-ink-2 hover:bg-wash hover:text-ink',
         )}
       >
         More
         <ChevronDown className={clsx('size-3.5 transition-transform duration-200', open && 'rotate-180')} aria-hidden />
-        {activeHere && <span aria-hidden className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-ink" />}
       </button>
       {open && (
         <div
           role="menu"
-          className="rise absolute top-full left-0 z-40 mt-1 w-64 rounded-lg border border-line bg-surface p-2 shadow-paper"
+          className="rise absolute top-full right-0 z-40 mt-1 w-64 rounded-lg border border-axis bg-surface p-2 shadow-lg lg:right-auto lg:left-0"
           style={{ animationDuration: '180ms' }}
         >
           {groups.map((group) => (
             <div key={group.title} className="py-1">
-              <div className="ledger-label px-2.5 pb-1">{group.title}</div>
+              <div className="px-2.5 pb-1 text-xs font-semibold text-ink-2">{group.title}</div>
               {group.items.map(({ to, label, icon: Icon, hint }) => (
                 <NavLink
                   key={to}
@@ -268,15 +264,6 @@ function MoreMenu() {
   )
 }
 
-/** "Agentic Recon", set like a masthead: upright serif, the second word in italic. */
-export function Wordmark({ className }: { className?: string }) {
-  return (
-    <div className={clsx('display text-[19px] leading-none font-[550] text-ink', className)}>
-      Agentic <span className="display-italic font-[450] text-critical-text">Recon</span>
-    </div>
-  )
-}
-
 /** The trade date every screen works on, in a slim strip under the main bar. */
 function DateBar() {
   const { tradeDate, currentTradeDate, settlementHolidays, setTradeDate, stepTradeDate } = useSession()
@@ -289,11 +276,10 @@ function DateBar() {
   }, [tradeDate])
 
   return (
-    <div className="border-t border-line bg-plane/90">
-    <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-1 px-4 py-1.5 sm:px-8">
+    <div className="border-t border-line bg-plane">
+    <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-5 gap-y-1 px-4 py-1 sm:px-8">
       <div className="flex items-center gap-2">
-        <CalendarDays className="size-4 text-ink-2" aria-hidden />
-        <span className="flex items-center gap-1 text-xs text-ink-2">
+        <span className="hidden items-center gap-1 text-xs font-medium text-ink-2 sm:flex">
           Trade date <InfoTip text="Every screen works on one trade date at a time. The arrows skip weekends and market holidays." />
         </span>
         <div className="flex items-center">
@@ -315,8 +301,8 @@ function DateBar() {
               if (e.target.value) setProblem(setTradeDate(e.target.value))
             }}
             className={clsx(
-              'num h-8 rounded-md border bg-surface px-2 text-[13px] transition-colors hover:border-axis',
-              problem ? 'border-critical' : 'border-line',
+              'num h-8 rounded-md border bg-surface px-2 text-[13px] transition-colors hover:border-ink-2',
+              problem ? 'border-critical' : 'border-axis',
             )}
           />
           <Button
@@ -329,17 +315,17 @@ function DateBar() {
           />
         </div>
         {currentTradeDate && tradeDate !== currentTradeDate && (
-          <Button size="sm" variant="ghost" onClick={() => setTradeDate(currentTradeDate)}>
+          <Button size="sm" onClick={() => setTradeDate(currentTradeDate)}>
             Today
           </Button>
         )}
       </div>
-      <div className="text-xs text-ink-2">
+      <div className={clsx('text-xs text-ink-2', !problem && 'hidden md:block')}>
         {problem ? (
           <span className="text-critical-text">{problem}. Pick a business day.</span>
         ) : tradeDate ? (
           <>
-            {longDate(tradeDate)} · settles on {longDate(settlementDate(tradeDate, settlementHolidays))} (T+1)
+            Settles on {longDate(settlementDate(tradeDate, settlementHolidays))} (T+1)
           </>
         ) : null}
       </div>
@@ -366,18 +352,18 @@ function SignedInUser() {
   }
 
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-2 text-xs">
+    <div className="ml-auto flex shrink-0 items-center gap-1 text-xs">
       <Link to="/account" className="flex items-center gap-2 rounded-md px-1.5 py-1 leading-tight hover:bg-wash" title="Your account">
-        <span className="flex size-7 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-white" aria-hidden>
+        <span className="flex size-7 items-center justify-center rounded-full bg-ledger text-[11px] font-semibold text-white" aria-hidden>
           {initials(user.displayName)}
         </span>
-        <span className="hidden lg:block">
-          <span className="block text-sm text-ink">{user.displayName}</span>
+        <span className="hidden xl:block">
+          <span className="block text-sm font-medium text-ink">{user.displayName}</span>
           <span className="block text-ink-2">{user.company.name}</span>
         </span>
       </Link>
       <Button size="sm" variant="ghost" busy={busy} icon={<LogOut className="size-4" aria-hidden />} onClick={() => void onSignOut()}>
-        Sign out
+        <span className="sr-only sm:not-sr-only">Sign out</span>
       </Button>
     </div>
   )

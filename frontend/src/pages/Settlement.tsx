@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps, type DragEvent } from 'react'
 import {
+  ChevronRight,
   CircleCheck,
   CircleQuestionMark,
   FileSpreadsheet,
@@ -57,13 +58,13 @@ export function SettlementPage() {
   return (
     <>
       <PageHeader
-        title="Settlement"
+        title="Load clearing house settlement"
         subtitle={
           tradeDate &&
           `The clearing house’s file for trades on ${longDate(tradeDate)}, which settle on ${longDate(settlementDate(tradeDate, settlementHolidays))}.`
         }
       />
-      <HowToRead id="settlement">
+      <HowToRead>
         <p>
           The <Term k="settlement">settlement</Term> file lists, per stock, how many shares the clearing house settled, to{' '}
           {placesText(precision.settlement)}. Reconciliation compares it with our ledger.
@@ -76,10 +77,16 @@ export function SettlementPage() {
       </HowToRead>
       {tradeDate && (
         <div className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
-            <GenerateCard tradeDate={tradeDate} loaded={loaded} onResult={setResult} />
-            <UploadCard tradeDate={tradeDate} loaded={loaded} onResult={setResult} />
-          </div>
+          <UploadCard tradeDate={tradeDate} loaded={loaded} onResult={setResult} />
+          <details className="group/generate">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-accent-text [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-4 transition-transform duration-200 group-open/generate:rotate-90" aria-hidden />
+              No file yet? Generate one from our ledger
+            </summary>
+            <div className="fade-in mt-3">
+              <GenerateCard tradeDate={tradeDate} loaded={loaded} onResult={setResult} />
+            </div>
+          </details>
 
           {result && (
             <div className="flex items-start justify-between gap-4 rounded-lg border border-line bg-surface px-5 py-4 text-sm" aria-live="polite">
@@ -257,13 +264,6 @@ function UploadCard({
 
   return (
     <Card
-      title={<span className="flex items-center gap-2"><FileUp className="size-4 text-ink-2" aria-hidden /> Upload the clearing house file</span>}
-      subtitle={
-        <>
-          CSV with a symbol column and a settled shares column (for example <code className="font-mono">symbol,settled_shares</code>),
-          in any order, one row per symbol, at most {placesText(precision.settlement)}. You check the columns before anything is loaded.
-        </>
-      }
     >
       <div
         onDragOver={(e) => {
@@ -273,20 +273,26 @@ function UploadCard({
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
         className={clsx(
-          'flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center text-sm',
-          dragging ? 'border-series-1 bg-accent-wash' : 'border-axis',
+          'flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 py-10 text-center transition-colors duration-150',
+          dragging ? 'border-house bg-[color-mix(in_srgb,var(--house)_8%,white)]' : 'border-axis bg-plane',
         )}
       >
-        <FileSpreadsheet className="size-6 text-ink-2" aria-hidden />
+        <FileUp className={clsx('size-8 text-ledger transition-transform duration-200', dragging && '-translate-y-1')} aria-hidden />
         {file ? (
           <div>
             <span className="font-medium">{file.name}</span>
             <span className="text-ink-2"> · {file.size < 1024 ? `${file.size} bytes` : `${(file.size / 1024).toFixed(1)} KB`}</span>
           </div>
         ) : (
-          <div className="text-ink-2">Drop a CSV here, or</div>
+          <div>
+            <div className="font-semibold">Drop the clearing house CSV file here</div>
+            <div className="mt-1 text-sm text-ink-2">
+              One row per symbol, with its settled shares, at most {placesText(precision.settlement)}. You check the
+              columns before anything is loaded.
+            </div>
+          </div>
         )}
-        <Button size="sm" onClick={() => input.current?.click()}>
+        <Button onClick={() => input.current?.click()}>
           {file ? 'Choose another file' : 'Choose a file'}
         </Button>
         <input

@@ -348,23 +348,24 @@ function ResultStep({ run }: { run: Run }) {
           </ul>
           <Explain>
             <p>
-              Your turn. Open a break, compare the two figures, write a short note, and close it. Every action is
-              kept in its <Term k="audit">audit trail</Term>.
+              Your turn. Open a break and compare the two figures. The AI can suggest a likely cause, and when the app
+              can work out a correction it offers a fix for you to approve. Otherwise write a short note and close it.
+              Every action is kept in its <Term k="audit">audit trail</Term>.
             </p>
           </Explain>
           <div className="flex flex-wrap gap-3">
             {first && (
               <Link
                 to={`/breaks?break=${encodeURIComponent(first.breakId)}`}
-                className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:brightness-110"
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-[#85202e]"
               >
                 Open the {first.symbol} break <ArrowRight className="size-4" aria-hidden />
               </Link>
             )}
-            <Link to="/positions" className="inline-flex h-9 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-wash">
+            <Link to="/positions" className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-wash">
               See all positions side by side
             </Link>
-            <Link to="/dashboard" className="inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium text-ink-2 hover:bg-wash hover:text-ink">
+            <Link to="/dashboard" className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium text-ink-2 hover:bg-wash hover:text-ink">
               Go to the dashboard
             </Link>
           </div>

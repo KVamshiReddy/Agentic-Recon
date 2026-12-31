@@ -12,6 +12,7 @@ import {
   type Break,
   type BreakCategory,
   type BreakStatus,
+  type ProposedFix,
   type Paged,
   type Trade,
   type Run,
@@ -343,6 +344,34 @@ export function useTriageBreak() {
     (v: { breakId: string }) =>
       unwrap(api.POST('/api/breaks/{breakId}/triage', { params: { path: { breakId: v.breakId } } })),
     { success: (r) => `${r.symbol}: AI triage recorded${r.escalated ? ', escalated' : ''}` },
+  )
+}
+
+/** Ledger changes the app has checked would clear this break. Often none. */
+export function useFixes(breakId: string) {
+  return useQuery({
+    queryKey: ['fixes', breakId],
+    queryFn: () => unwrap(api.GET('/api/breaks/{breakId}/fixes', { params: { path: { breakId } } })),
+  })
+}
+
+/** Makes a proposed fix, then reconciles again. */
+export function useApproveFix() {
+  return useWrite(
+    (v: { breakId: string; fix: ProposedFix }) =>
+      unwrap(
+        api.POST('/api/breaks/{breakId}/fixes/approve', {
+          params: { path: { breakId: v.breakId } },
+          body: { kind: v.fix.kind, fillId: v.fix.fillId, tradeDate: v.fix.tradeDate, moveTo: v.fix.moveTo },
+        }),
+      ),
+    {
+      success: (r) => {
+        if (r.cleared) return null // The break panel shows this itself.
+        if (!r.reconciled) return `${r.symbol}: fixed, but the new run didn’t finish. Run the date again.`
+        return `${r.symbol}: fixed and reconciled again, but a break is still open`
+      },
+    },
   )
 }
 

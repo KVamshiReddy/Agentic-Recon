@@ -1,8 +1,7 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ChevronDown, CircleHelp, Lightbulb } from 'lucide-react'
 import { usePrecision } from '../api/hooks'
 import { glossary, type GlossaryKey } from '../lib/glossary'
-import { clsx } from './ui'
 
 /**
  * A term with a dotted underline that explains itself on hover or focus.
@@ -44,28 +43,18 @@ function Hint({ text, children }: { text: ReactNode; children: ReactNode }) {
   )
 }
 
-/** A collapsible "How to read this page" box. Open by default until dismissed once. */
-export function HowToRead({ id, title = 'How to read this page', children }: { id: string; title?: string; children: ReactNode }) {
-  const key = `help:${id}`
-  const [open, setOpen] = useState(() => localStorage.getItem(key) !== 'closed')
-  const toggle = () => {
-    const next = !open
-    setOpen(next)
-    localStorage.setItem(key, next ? 'open' : 'closed')
-  }
+/** An explanation of the page, folded away until someone asks for it. */
+export function HowToRead({ title = 'How this page works', children }: { title?: string; children: ReactNode }) {
   return (
-    <div className="rise mb-7 rounded-r-md border border-line border-l-[3px] border-l-series-1 bg-surface">
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 px-5 py-2.5 text-left"
-      >
-        <Lightbulb className="size-4 text-critical-text" aria-hidden />
-        <span className="display-italic flex-1 text-[16px]">{title}</span>
-        <ChevronDown className={clsx('size-4 text-ink-2 transition-transform duration-300', open && 'rotate-180')} aria-hidden />
-      </button>
-      {open && <div className="fade-in max-w-4xl space-y-2 px-5 pb-4 text-[14px] leading-relaxed text-ink-2 [&_strong]:text-ink">{children}</div>}
-    </div>
+    <details className="group/how mb-6 text-sm">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md font-medium text-ink-2 transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+        <Lightbulb className="size-4" aria-hidden />
+        {title}
+        <ChevronDown className="size-4 transition-transform duration-200 group-open/how:rotate-180" aria-hidden />
+      </summary>
+      <div className="fade-in mt-3 max-w-4xl space-y-2 rounded-lg border border-line bg-surface px-5 py-4 leading-relaxed text-ink-2 [&_strong]:text-ink">
+        {children}
+      </div>
+    </details>
   )
 }

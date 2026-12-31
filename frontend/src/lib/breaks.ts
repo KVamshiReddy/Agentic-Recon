@@ -1,4 +1,5 @@
-import type { BreakCategory, BreakStatus } from '../api/client'
+import type { Break, BreakCategory, BreakStatus } from '../api/client'
+import { group, isNegative } from './decimal'
 import { placesText, type Precision } from './precision'
 
 export const CATEGORIES: BreakCategory[] = [
@@ -92,4 +93,25 @@ export function categoryRule(category: BreakCategory, rounding: string, critical
     case 'MISSING_INTERNAL':
       return 'The clearing house settled a symbol we have no trades in.'
   }
+}
+
+/** "10.00000000" reads better as "10" in a sentence, and "-0.5" as "0.5" when the words give the direction. */
+function amount(value: string): string {
+  let text = value.replace('-', '')
+  if (text.includes('.')) {
+    text = text.replace(/0+$/, '').replace(/\.$/, '')
+  }
+  return group(text)
+}
+
+/** The break in one plain sentence. */
+export function breakSentence(b: Pick<Break, 'internalPosition' | 'settlementPosition' | 'difference'>): string {
+  if (b.settlementPosition === null) {
+    return `The clearing house settled none of our ${amount(b.internalPosition ?? '0')} shares.`
+  }
+  if (b.internalPosition === null) {
+    return `The clearing house settled ${amount(b.settlementPosition)} shares we have no trades for.`
+  }
+  const direction = isNegative(b.difference) ? 'fewer' : 'more'
+  return `Our ledger has ${amount(b.difference)} ${direction} shares than were settled.`
 }

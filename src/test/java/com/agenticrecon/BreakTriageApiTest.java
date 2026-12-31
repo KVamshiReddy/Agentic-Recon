@@ -5,6 +5,7 @@ import com.agenticrecon.breaks.Break;
 import com.agenticrecon.profile.ReconciliationProfile;
 import com.agenticrecon.triage.BreakTriager;
 import com.agenticrecon.triage.TriageFinding;
+import com.agenticrecon.triage.TriageFinding.Cause;
 import com.agenticrecon.triage.TriageFinding.Confidence;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +58,7 @@ class BreakTriageApiTest extends ApiTestSupport {
                 @Override
                 public TriageFinding investigate(Break b, ReconciliationProfile profile) {
                     calls.incrementAndGet();
-                    return new TriageFinding("Fake cause for " + b.getSymbol(), "fake evidence",
+                    return new TriageFinding(Cause.UNKNOWN, "Fake cause for " + b.getSymbol(), "fake evidence",
                             "Check the fills.", recommendEscalation, Confidence.MEDIUM);
                 }
             };

@@ -17,10 +17,10 @@ export function LedgerFigure({ value }: { value: string | null | undefined }) {
     <span className="num font-mono" title={value}>
       {group(kept)}
       <span
-        className={clsx('rounded-sm', hasDropped ? 'dropped-digits bg-dropped text-ink' : 'text-ink-2')}
+        className={clsx('rounded-sm', hasDropped ? 'bg-dropped text-ink' : 'text-ink-2')}
         aria-label={hasDropped ? `, then ${dropped} dropped by settlement` : undefined}
       >
-        <span>{dropped}</span>
+        {dropped}
       </span>
     </span>
   )
@@ -31,9 +31,9 @@ export function SettledFigure({ value }: { value: string | null | undefined }) {
   return <span className="num font-mono">{group(value)}</span>
 }
 
-export function DifferenceFigure({ value }: { value: string }) {
+export function DifferenceFigure({ value, className }: { value: string; className?: string }) {
   return (
-    <span className={clsx('num font-mono', isZero(value) ? 'text-ink-2' : 'text-ink')}>
+    <span className={clsx('num font-mono', isZero(value) ? 'text-ink-2' : 'text-ink', className)}>
       {signed(value)}
       <span className="sr-only">{isNegative(value) ? ' (ledger below settlement)' : ''}</span>
     </span>
@@ -43,7 +43,7 @@ export function DifferenceFigure({ value }: { value: string }) {
 export function Absent() {
   return (
     <span className="text-ink-2" title="No position on this side">
-      absent
+      none
     </span>
   )
 }

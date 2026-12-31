@@ -1,7 +1,8 @@
 # Building an agent against Agentic Recon
 
 > **Built in:** the app has its own AI triage agent (see the README, *Break
-> triage*). People start it from a break or the Breaks page; it writes a note
+> triage*). People start it from a break or the Breaks page, and the app starts it
+> for a run's new serious breaks; it writes a note
 > and may escalate, as the actor `agent:triage`. This page is for agents you
 > build yourself, outside the app.
 
@@ -97,4 +98,4 @@ a person who will check your work: the figures you used and your conclusion.
 | `system` | the engine itself (detection, auto-resolution, superseding) |
 | `alice` | a person, by username |
 | `apikey:triage-agent` | a program, by key name |
-| `agent:triage` | the app's built-in AI triage, started by a person (the note names who) |
+| `agent:triage` | the app's built-in AI triage, started by a person or, for new serious breaks, by the operations check (the note says which) |
