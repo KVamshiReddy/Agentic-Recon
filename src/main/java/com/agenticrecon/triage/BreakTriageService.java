@@ -43,7 +43,7 @@ import java.util.Set;
 public class BreakTriageService {
 
     /** Audit actors starting with this are AI agents. */
-    public static final String ACTOR_PREFIX = "agent:";
+    public static final String ACTOR_PREFIX = AuditService.AGENT_ACTOR_PREFIX;
     public static final String ACTOR = ACTOR_PREFIX + "triage";
 
     /** The kinds of break a whole-date triage looks at. ROUNDING breaks are resolved automatically. */

@@ -20,13 +20,10 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -34,8 +31,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * and raises an alert for:
  *
  * <ul>
- *   <li>each run that ended FAILED since the last check, including runs cut off
- *       by a shutdown and marked FAILED at startup;</li>
+ *   <li>each run that ended FAILED, including runs cut off by a shutdown and
+ *       marked FAILED at startup;</li>
  *   <li>breaks still open more than {@code app.monitoring.ageing-business-days}
  *       trading days after their trade date. Each break is reported once, when
  *       it starts ageing, not again at every check.</li>
@@ -51,8 +48,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *       (alert if it stops moving)</li>
  * </ul>
  *
- * What has been reported is remembered in memory, so after a restart each
- * ageing break is reported once more.
+ * What has been reported is remembered in the database, on the run or break, so
+ * a restart reports nothing twice. It is only marked once every notifier has
+ * taken the alert; until then each check tries again. A rerun that finds the
+ * same break again keeps its mark (see BreakService).
  */
 @Component
 @Slf4j
@@ -70,11 +69,6 @@ public class OperationsMonitor {
     private final MultiGauge ageingBreaks;
     private final AtomicLong lastCheckEpochSeconds = new AtomicLong();
 
-    /** Failed runs completed after this were not reported yet. */
-    private LocalDateTime reportedRunsUpTo;
-    /** Ageing breaks already reported, by database id. */
-    private final Set<Long> reportedAgeingBreaks = new HashSet<>();
-
     public OperationsMonitor(BreakRepository breakRepository, ReconciliationRunRepository runRepository,
                              CompanyRepository companyRepository, TradingCalendar calendar, Clock clock,
                              MonitoringProperties properties, List<AlertNotifier> notifiers,
@@ -86,7 +80,6 @@ public class OperationsMonitor {
         this.clock = clock;
         this.properties = properties;
         this.notifiers = notifiers;
-        this.reportedRunsUpTo = calendar.now();
 
         this.openBreaks = MultiGauge.builder("recon.breaks.open")
                 .description("Open breaks (detected, under review or escalated)")
@@ -103,10 +96,9 @@ public class OperationsMonitor {
      * One check: refresh the gauges, then report new failed runs and newly
      * ageing breaks to every {@link AlertNotifier}.
      *
-     * @return the alerts sent
+     * @return the alerts raised, including any that could not be delivered
      */
     public synchronized List<OperationsAlert> check() {
-        LocalDateTime checkTime = calendar.now();
         List<Company> companies = companyRepository.findAll();
         Map<Long, String> codes = new LinkedHashMap<>();
         for (Company company : companies) {
@@ -119,13 +111,8 @@ public class OperationsMonitor {
         refreshAgeingBreaks(codes, ageing);
 
         List<OperationsAlert> alerts = new ArrayList<>();
-        alerts.addAll(failedRunAlerts(codes, checkTime));
-        alerts.addAll(ageingBreakAlerts(codes, ageing));
-
-        for (OperationsAlert alert : alerts) {
-            notifyAll(alert);
-        }
-        reportedRunsUpTo = checkTime;
+        alerts.addAll(reportFailedRuns(codes));
+        alerts.addAll(reportAgeingBreaks(codes, ageing));
         lastCheckEpochSeconds.set(clock.instant().getEpochSecond());
         return alerts;
     }
@@ -178,32 +165,33 @@ public class OperationsMonitor {
         ageingBreaks.register(rows, true);
     }
 
-    private List<OperationsAlert> failedRunAlerts(Map<Long, String> codes, LocalDateTime checkTime) {
+    private List<OperationsAlert> reportFailedRuns(Map<Long, String> codes) {
         List<ReconciliationRun> failed = runRepository
-                .findByStatusAndCompletedAtGreaterThanAndCompletedAtLessThanEqualOrderByIdAsc(
-                        RunStatus.FAILED, reportedRunsUpTo, checkTime);
+                .findByStatusAndFailureReportedAtIsNullOrderByIdAsc(RunStatus.FAILED);
         List<OperationsAlert> alerts = new ArrayList<>();
         for (ReconciliationRun run : failed) {
             String summary = "Reconciliation run for trade date " + run.getTradeDate()
                     + " failed. Its breaks are unknown until it is run again.";
             List<String> details = new ArrayList<>();
             details.add("run " + run.getRunId() + ": " + run.getFailureReason());
-            alerts.add(new OperationsAlert(OperationsAlert.Kind.RUN_FAILED, codeOf(codes, run.getCompanyId()),
-                    summary, details));
+            OperationsAlert alert = new OperationsAlert(OperationsAlert.Kind.RUN_FAILED,
+                    codeOf(codes, run.getCompanyId()), summary, details);
+            alerts.add(alert);
+            if (notifyAll(alert)) {
+                runRepository.markFailureReported(run.getId(), calendar.now());
+            }
         }
         return alerts;
     }
 
-    private List<OperationsAlert> ageingBreakAlerts(Map<Long, String> codes, List<Break> ageing) {
+    private List<OperationsAlert> reportAgeingBreaks(Map<Long, String> codes, List<Break> ageing) {
         // Newly ageing breaks, grouped by company (the list is sorted by company).
         Map<Long, List<Break>> newByCompany = new LinkedHashMap<>();
         Map<Long, Integer> totalByCompany = new LinkedHashMap<>();
-        Set<Long> stillAgeing = new HashSet<>();
         for (Break b : ageing) {
-            stillAgeing.add(b.getId());
             Integer total = totalByCompany.get(b.getCompanyId());
             totalByCompany.put(b.getCompanyId(), total == null ? 1 : total + 1);
-            if (reportedAgeingBreaks.contains(b.getId())) {
+            if (b.getAgeingReportedAt() != null) {
                 continue;
             }
             List<Break> list = newByCompany.get(b.getCompanyId());
@@ -213,8 +201,6 @@ public class OperationsMonitor {
             }
             list.add(b);
         }
-        // Forget breaks that were closed meanwhile, so the set doesn't grow forever.
-        reportedAgeingBreaks.retainAll(stillAgeing);
 
         List<OperationsAlert> alerts = new ArrayList<>();
         for (Map.Entry<Long, List<Break>> entry : newByCompany.entrySet()) {
@@ -231,23 +217,33 @@ public class OperationsMonitor {
                 details.add(b.getBreakId() + " " + b.getSymbol() + " " + b.getCategory() + " " + b.getStatus()
                         + ", trade date " + b.getTradeDate());
             }
-            alerts.add(new OperationsAlert(OperationsAlert.Kind.BREAKS_AGEING, codeOf(codes, entry.getKey()),
-                    summary, details));
-            for (Break b : fresh) {
-                reportedAgeingBreaks.add(b.getId());
+            OperationsAlert alert = new OperationsAlert(OperationsAlert.Kind.BREAKS_AGEING,
+                    codeOf(codes, entry.getKey()), summary, details);
+            alerts.add(alert);
+            if (notifyAll(alert)) {
+                List<Long> reported = new ArrayList<>();
+                for (Break b : fresh) {
+                    reported.add(b.getId());
+                }
+                breakRepository.markAgeingReported(reported, calendar.now());
             }
         }
         return alerts;
     }
 
-    private void notifyAll(OperationsAlert alert) {
+    /** @return true when every notifier took the alert */
+    private boolean notifyAll(OperationsAlert alert) {
+        boolean delivered = true;
         for (AlertNotifier notifier : notifiers) {
             try {
                 notifier.send(alert);
             } catch (RuntimeException e) {
-                log.error("Alert notifier {} failed: {}", notifier.getClass().getSimpleName(), e.toString());
+                delivered = false;
+                log.error("Alert notifier {} failed, trying again at the next check: {}",
+                        notifier.getClass().getSimpleName(), e.toString());
             }
         }
+        return delivered;
     }
 
     private static String codeOf(Map<Long, String> codes, Long companyId) {

@@ -18,6 +18,9 @@ public class AuditService {
     /** Actor name for actions the engine takes by itself. */
     public static final String SYSTEM_ACTOR = "system";
 
+    /** Audit actors starting with this are the app's own AI agents. */
+    public static final String AGENT_ACTOR_PREFIX = "agent:";
+
     public static final String ENTITY_BREAK = "BREAK";
     public static final String ENTITY_SETTLEMENT = "SETTLEMENT";
     public static final String ENTITY_PROFILE = "PROFILE";

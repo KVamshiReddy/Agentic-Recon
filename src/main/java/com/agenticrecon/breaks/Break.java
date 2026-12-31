@@ -89,6 +89,30 @@ public class Break {
     @Column(name = "resolution_note")
     private String resolutionNote;
 
+    /** When the operations check reported this break as ageing. Null until then. */
+    @Column(name = "ageing_reported_at")
+    private LocalDateTime ageingReportedAt;
+
+    /** True when both breaks show the same discrepancy: same kind, same positions. */
+    boolean sameDiscrepancyAs(Break other) {
+        return symbol.equals(other.symbol)
+                && category == other.category
+                && samePosition(internalPosition, other.internalPosition)
+                && samePosition(settlementPosition, other.settlementPosition);
+    }
+
+    private static boolean samePosition(BigDecimal a, BigDecimal b) {
+        if (a == null || b == null) {
+            return a == null && b == null;
+        }
+        return a.compareTo(b) == 0;
+    }
+
+    /** Takes over from an earlier break whether it was already reported as ageing. */
+    void carryOverAgeingReport(Break earlier) {
+        this.ageingReportedAt = earlier.ageingReportedAt;
+    }
+
     /**
      * Applies a status change. Callers check {@link BreakStatus#canTransitionTo}
      * first and report a refusal to the user; this is the last line of defence.

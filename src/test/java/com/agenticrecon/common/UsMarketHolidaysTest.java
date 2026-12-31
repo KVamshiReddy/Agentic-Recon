@@ -48,10 +48,20 @@ class UsMarketHolidaysTest {
     }
 
     @Test
-    void banksDontMoveASaturdayHolidayToFriday() {
-        // 4 July 2026 is a Saturday: the exchange closes on Friday 3 July, banks don't.
-        assertThat(UsMarketHolidays.exchangeHolidays(2026)).containsKey(LocalDate.of(2026, 7, 3));
-        assertThat(UsMarketHolidays.settlementHolidays(2026)).doesNotContainKey(LocalDate.of(2026, 7, 3));
+    void nothingSettlesOnTheFridayBeforeASaturdayHoliday() {
+        // The banks are open on these Fridays, but NSCC settles nothing (NSCC notice A# 9778
+        // for 2026, DTC's notice for 24 December 2021).
+        assertThat(UsMarketHolidays.settlementHolidays(2026)).containsKey(LocalDate.of(2026, 7, 3));
+        assertThat(UsMarketHolidays.settlementHolidays(2021)).containsKey(LocalDate.of(2021, 12, 24));
+        assertThat(UsMarketHolidays.settlementHolidays(2027)).containsKey(LocalDate.of(2027, 12, 24));
+        // New Year's Day on a Saturday closes nothing: 31 December 2027 settles as usual.
+        assertThat(UsMarketHolidays.settlementHolidays(2027)).doesNotContainKey(LocalDate.of(2027, 12, 31));
+    }
+
+    @Test
+    void veteransDayMovesFromSundayButNotFromSaturday() {
+        // 11 November 2028 is a Saturday: the exchange and the banks are open on Friday.
+        assertThat(UsMarketHolidays.settlementHolidays(2028)).doesNotContainValue("Veterans Day");
         // 11 November 2029 is a Sunday: banks close on Monday 12 November.
         assertThat(UsMarketHolidays.settlementHolidays(2029)).containsKey(LocalDate.of(2029, 11, 12));
     }

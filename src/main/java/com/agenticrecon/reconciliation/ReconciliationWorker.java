@@ -91,8 +91,8 @@ public class ReconciliationWorker {
             breaks.add(b);
         }
 
-        int superseded = breakService.supersedeOpenBreaks(companyId, tradeDate, runId);
         breakService.recordDetected(breaks, profile);
+        int superseded = breakService.supersedeOpenBreaks(companyId, tradeDate, runId, breaks);
         int autoResolved = 0;
         if (profile.isAutoResolveEnabled()) {
             autoResolved = breakService.autoResolve(runId, profile).autoResolved();

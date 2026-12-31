@@ -90,6 +90,10 @@ public class ReconciliationRun {
     @Column(name = "failure_reason")
     private String failureReason;
 
+    /** When the operations check reported this failed run. Null until then. */
+    @Column(name = "failure_reported_at")
+    private LocalDateTime failureReportedAt;
+
     // A copy of the profile settings this run used, so the run stays explainable
     // after the profile changes. Null for runs made before profiles existed.
 

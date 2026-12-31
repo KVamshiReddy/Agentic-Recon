@@ -16,23 +16,25 @@ import java.util.TreeMap;
  *       Saturday is observed the Friday before, one on a Sunday the Monday
  *       after; New Year's Day on a Saturday is not observed at all (the
  *       exchange stays open on 31 December).</li>
- *   <li><b>Bank holidays</b> (Federal Reserve): no settlement, because money
- *       moves through the Federal Reserve. These add Columbus Day and Veterans
- *       Day, when the exchange trades but nothing settles. A holiday on a
- *       Sunday is observed the Monday after; one on a Saturday is not moved.</li>
+ *   <li><b>Settlement holidays</b>: nothing settles. These are the exchange
+ *       holidays plus Columbus Day and Veterans Day, when the exchange trades
+ *       but the Federal Reserve, which moves the money, is closed. Of those
+ *       two, one on a Sunday is observed the Monday after; one on a Saturday
+ *       is not moved.</li>
  * </ul>
  *
- * Good Friday is an exchange holiday but not a bank holiday; DTC runs no
- * settlement that day either, so {@link #settlementHolidays} includes it.
+ * NSCC settles no equity trades on an exchange holiday even when the banks are
+ * open: Good Friday, and the Friday before a Saturday holiday. Its notice for
+ * Friday 3 July 2026 (A# 9778) says so in as many words, and DTC's for Friday
+ * 24 December 2021 says the same.
  *
  * One-off closures (a national day of mourning, a hurricane) can't be
  * predicted: they are added in application.yml.
  */
 public final class UsMarketHolidays {
 
-    /** First year the exchange closed for Juneteenth; the Federal Reserve closed from 2021. */
+    /** First year the exchange closed for Juneteenth. */
     private static final int JUNETEENTH_EXCHANGE_FROM = 2022;
-    private static final int JUNETEENTH_BANK_FROM = 2021;
 
     private UsMarketHolidays() {
     }
@@ -59,24 +61,11 @@ public final class UsMarketHolidays {
         return days;
     }
 
-    /** Days on which nothing settles in this year: bank holidays and Good Friday, with the name. */
+    /** Days on which nothing settles in this year: exchange holidays, Columbus Day and Veterans Day. */
     public static Map<LocalDate, String> settlementHolidays(int year) {
-        Map<LocalDate, String> days = new TreeMap<>();
-
-        putIfWeekday(days, bankObserved(LocalDate.of(year, Month.JANUARY, 1)), "New Year's Day");
-        days.put(nthWeekday(year, Month.JANUARY, DayOfWeek.MONDAY, 3), "Martin Luther King Jr. Day");
-        days.put(nthWeekday(year, Month.FEBRUARY, DayOfWeek.MONDAY, 3), "Washington's Birthday");
-        days.put(easterSunday(year).minusDays(2), "Good Friday");
-        days.put(lastWeekday(year, Month.MAY, DayOfWeek.MONDAY), "Memorial Day");
-        if (year >= JUNETEENTH_BANK_FROM) {
-            putIfWeekday(days, bankObserved(LocalDate.of(year, Month.JUNE, 19)), "Juneteenth");
-        }
-        putIfWeekday(days, bankObserved(LocalDate.of(year, Month.JULY, 4)), "Independence Day");
-        days.put(nthWeekday(year, Month.SEPTEMBER, DayOfWeek.MONDAY, 1), "Labor Day");
+        Map<LocalDate, String> days = new TreeMap<>(exchangeHolidays(year));
         days.put(nthWeekday(year, Month.OCTOBER, DayOfWeek.MONDAY, 2), "Columbus Day");
         putIfWeekday(days, bankObserved(LocalDate.of(year, Month.NOVEMBER, 11)), "Veterans Day");
-        days.put(nthWeekday(year, Month.NOVEMBER, DayOfWeek.THURSDAY, 4), "Thanksgiving Day");
-        putIfWeekday(days, bankObserved(LocalDate.of(year, Month.DECEMBER, 25)), "Christmas Day");
         return days;
     }
 
@@ -110,16 +99,7 @@ public final class UsMarketHolidays {
         return date;
     }
 
-    /**
-     * Sunday moves to the Monday after; Saturday stays (and so closes nothing).
-     *
-     * TODO(verify with DTC): when a holiday falls on a Saturday, the exchange
-     * closes the Friday before (e.g. Fri 3 Jul 2026, Fri 24 Dec 2027) but the
-     * banks stay open, so this treats that Friday as a settlement day: the
-     * Thursday's trades settle on it. No DTC notice confirming or denying this
-     * was found. If DTC doesn't settle on those Fridays, add a rule here (or,
-     * for one year, the date to reconciliation.extra-settlement-closures).
-     */
+    /** Sunday moves to the Monday after; Saturday stays (and so closes nothing). */
     private static LocalDate bankObserved(LocalDate date) {
         if (date.getDayOfWeek() == DayOfWeek.SUNDAY) {
             return date.plusDays(1);
