@@ -19,6 +19,7 @@ import java.util.Set;
  * AUTO_RESOLVED, CLOSED and SUPERSEDED are terminal. A finished break is never
  * reopened: if the discrepancy is still there, the next run detects it again as
  * a new break, so each break's history stays a true record of one detection.
+ * If nothing changed since a person closed it, that new break is closed too.
  */
 public enum BreakStatus {
 

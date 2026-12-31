@@ -20,6 +20,8 @@ public interface BreakRepository extends JpaRepository<Break, Long>, JpaSpecific
     List<Break> findByCompanyIdAndRunIdAndCategoryAndStatus(Long companyId, String runId,
                                                          BreakCategory category, BreakStatus status);
 
+    List<Break> findByCompanyIdAndRunIdAndStatus(Long companyId, String runId, BreakStatus status);
+
     List<Break> findByCompanyIdAndTradeDateAndStatusInAndRunIdNot(Long companyId,
                                                                   LocalDate tradeDate,
                                                                   Collection<BreakStatus> statuses,

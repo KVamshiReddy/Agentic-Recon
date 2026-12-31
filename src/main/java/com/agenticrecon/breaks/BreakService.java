@@ -35,6 +35,9 @@ public class BreakService {
 
     private static final String CARRIED_OVER = "Carried over from ";
 
+    /** What breaks.resolution_note holds. */
+    private static final int MAX_NOTE_LENGTH = 2000;
+
     private final BreakRepository breakRepository;
     private final BreakClassifier classifier;
     private final AuditService auditService;
@@ -89,10 +92,27 @@ public class BreakService {
     }
 
     /**
-     * An unchanged break is not news: it isn't reported again, and it
-     * keeps the AI triage's note, so the AI isn't asked (and paid) twice. If the
-     * triaged break was escalated, the new one is too, because the triage that
-     * would have escalated it won't run again.
+     * Keeps breaks closed that a person closed and the new run finds again,
+     * unchanged: they were explained, so they don't return to the queue. Only the
+     * previous run's breaks count. A discrepancy that went away and came back is news.
+     */
+    @Transactional
+    public void keepClosed(Long companyId, String previousRunId, List<Break> newBreaks) {
+        List<Break> closed = breakRepository.findByCompanyIdAndRunIdAndStatus(
+                companyId, previousRunId, BreakStatus.CLOSED);
+        for (Break earlier : closed) {
+            for (Break replacement : newBreaks) {
+                if (replacement.sameDiscrepancyAs(earlier)) {
+                    carryOver(earlier, replacement);
+                }
+            }
+        }
+    }
+
+    /**
+     * An unchanged break is not news: it isn't reported again, it keeps the AI
+     * triage's note, so the AI isn't asked (and paid) twice, and it stays where
+     * a person or the triage moved it: under review, escalated or closed.
      */
     private void carryOver(Break earlier, Break replacement) {
         replacement.carryOverReports(earlier);
@@ -104,21 +124,26 @@ public class BreakService {
                 triageNote = entry;
             }
         }
-        if (triageNote == null) {
-            return;
+        if (triageNote != null) {
+            auditService.record(replacement.getCompanyId(), AuditService.ENTITY_BREAK, replacement.getBreakId(),
+                    "NOTE", triageNote.getActor(), carriedOver(earlier, triageNote.getDetail()));
         }
 
-        String note = triageNote.getDetail();
-        // A note carried over before already names the break it was written for.
-        if (!note.startsWith(CARRIED_OVER)) {
-            note = CARRIED_OVER + earlier.getBreakId() + ", unchanged in this run.\n" + note;
+        if (earlier.getStatus() != BreakStatus.DETECTED && earlier.getStatus() != replacement.getStatus()) {
+            String note = carriedOver(earlier, earlier.getResolutionNote());
+            if (note.length() > MAX_NOTE_LENGTH) {
+                note = note.substring(0, MAX_NOTE_LENGTH);
+            }
+            transition(replacement, earlier.getStatus(), AuditService.SYSTEM_ACTOR, note);
         }
-        auditService.record(replacement.getCompanyId(), AuditService.ENTITY_BREAK, replacement.getBreakId(),
-                "NOTE", triageNote.getActor(), note);
-        if (earlier.getStatus() == BreakStatus.ESCALATED && replacement.getStatus() != BreakStatus.ESCALATED) {
-            transition(replacement, BreakStatus.ESCALATED, AuditService.SYSTEM_ACTOR,
-                    "Still escalated: unchanged since " + earlier.getBreakId());
+    }
+
+    /** The note, naming the break it was written for. One carried over before already does. */
+    private static String carriedOver(Break earlier, String note) {
+        if (note.startsWith(CARRIED_OVER)) {
+            return note;
         }
+        return CARRIED_OVER + earlier.getBreakId() + ", unchanged in this run.\n" + note;
     }
 
     /**

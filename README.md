@@ -344,7 +344,7 @@ Every working page has a collapsible "How this page works" box, and terms like *
 | `BigDecimal` everywhere; API decimals are **strings** | The whole problem is a precision difference. JSON numbers are parsed as binary floats by most clients and would invent breaks of their own. |
 | One transaction for the reconciliation pass | A run saves all its breaks or none. A symbol that cannot be checked must never look like one that matched, so any error fails the run. |
 | Run state changes in separate transactions | A run that dies part-way is still recorded as `FAILED`, with the reason. Runs found `RUNNING` at startup were interrupted and are marked `FAILED`. |
-| Re-runs supersede instead of duplicating | The open queue shows each discrepancy once. Closed and auto-resolved breaks are history and are never touched. |
+| Re-runs supersede instead of duplicating | The open queue shows each discrepancy once. Closed and auto-resolved breaks are history and are never touched. A rerun that finds the same break again, unchanged, keeps what was decided: under review, escalated or closed. |
 | A state machine for break status, with actor and note on every change | The audit trail stays meaningful: no reopening finished breaks, no anonymous or unexplained closes. |
 | Optimistic locking on breaks | Two operators acting on the same break cannot overwrite each other silently; the second gets `409`. |
 | Duplicate-fill check plus unique constraint | The check is cheap; the constraint is the real guarantee and also catches two deliveries of the same fill arriving at once. |
@@ -361,7 +361,7 @@ Every working page has a collapsible "How this page works" box, and terms like *
 
 ## API
 
-Every endpoint needs a signed-in person (session cookie and CSRF token, as the web app does) or an API key (`Authorization: Bearer ark_...`), and sees only the caller's company. A call the caller's role does not allow answers `403`. The roles per endpoint are in [`docs/AGENTS.md`](docs/AGENTS.md#3-what-each-role-may-do).
+Every endpoint needs a signed-in person (session cookie and CSRF token, as the web app does) or an API key (`Authorization: Bearer ark_...`), and sees only the caller's company. A changed role applies at the next call, and disabling a person ends their open sessions. A call the caller's role does not allow answers `403`. The roles per endpoint are in [`docs/AGENTS.md`](docs/AGENTS.md#3-what-each-role-may-do).
 
 All list endpoints are paged: `?page=0&size=50&sort=field,desc` (max size 200). Responses look like `{"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}`.
 
