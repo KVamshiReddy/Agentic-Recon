@@ -41,6 +41,7 @@ public class ReconciliationWorker {
 
     private final TradeRecordRepository tradeRecordRepository;
     private final SettlementRecordRepository settlementRecordRepository;
+    private final ReconciliationRunRepository runRepository;
     private final BreakClassifier classifier;
     private final BreakService breakService;
     private final TradingCalendar calendar;
@@ -93,6 +94,12 @@ public class ReconciliationWorker {
 
         breakService.recordDetected(breaks, profile);
         int superseded = breakService.supersedeOpenBreaks(companyId, tradeDate, runId, breaks);
+        // This run is still RUNNING, so the latest completed one is the run before it.
+        Optional<ReconciliationRun> previous = runRepository.findFirstByCompanyIdAndTradeDateAndStatusOrderByIdDesc(
+                companyId, tradeDate, RunStatus.COMPLETED);
+        if (previous.isPresent()) {
+            breakService.keepClosed(companyId, previous.get().getRunId(), breaks);
+        }
         int autoResolved = 0;
         if (profile.isAutoResolveEnabled()) {
             autoResolved = breakService.autoResolve(runId, profile).autoResolved();

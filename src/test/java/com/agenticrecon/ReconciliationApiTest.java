@@ -117,6 +117,89 @@ class ReconciliationApiTest extends ApiTestSupport {
     }
 
     @Test
+    void aRerunKeepsWhatAPersonDecidedAboutAnUnchangedBreak() throws Exception {
+        String date = "2026-10-20";
+        trade(date, "AAPL", "1.00000000");
+        trade(date, "MSFT", "1.00000000");
+        generateSettlement(date, "critical=2");
+        runReconciliation(date);
+        String closed = breakId(date, "AAPL");
+        act(closed, "close", "Explained by the broker");
+        act(breakId(date, "MSFT"), "review", "Asked the clearing house");
+
+        // Twice, so the decision is also carried on from a break that got it from an earlier one.
+        runReconciliation(date);
+        runReconciliation(date);
+
+        mvc.perform(get("/api/breaks?open=true&tradeDate=" + date))
+                .andExpect(jsonPath("$.content[*].symbol").value(contains("MSFT")))
+                .andExpect(jsonPath("$.content[0].status").value("UNDER_REVIEW"))
+                .andExpect(jsonPath("$.content[0].resolutionNote").value(containsString("Asked the clearing house")));
+        String latest = breakId(date, "AAPL");
+        assertThat(latest).isNotEqualTo(closed);
+        mvc.perform(get("/api/breaks/" + latest))
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.resolvedAt").exists())
+                .andExpect(jsonPath("$.resolutionNote").value(
+                        "Carried over from " + closed + ", unchanged in this run.\nExplained by the broker"));
+        mvc.perform(get("/api/breaks/" + latest + "/audit"))
+                .andExpect(jsonPath("$[*].action").value(contains("DETECTED", "CLOSED")))
+                .andExpect(jsonPath("$[*].actor").value(contains("system", "system")));
+    }
+
+    @Test
+    void aClosedBreakComesBackWhenItsFiguresChange() throws Exception {
+        String date = "2026-10-21";
+        trade(date, "AAPL", "1.00000000");
+        generateSettlement(date, "critical=1");
+        runReconciliation(date);
+        act(breakId(date, "AAPL"), "close", "Explained by the broker");
+
+        trade(date, "AAPL", "5.00000000");
+        runReconciliation(date);
+
+        mvc.perform(get("/api/breaks/" + breakId(date, "AAPL")))
+                .andExpect(jsonPath("$.status").value("ESCALATED"));
+    }
+
+    @Test
+    void aClosedBreakThatWentAwayIsNewsWhenItReturns() throws Exception {
+        String date = "2026-10-22";
+        trade(date, "AAPL", "1.00000000");
+        uploadSettlement(date, "AAPL,2.00");
+        runReconciliation(date);
+        act(breakId(date, "AAPL"), "close", "Explained by the broker");
+        uploadSettlement(date, "AAPL,1.00");
+        runReconciliation(date);
+
+        uploadSettlement(date, "AAPL,2.00");
+        runReconciliation(date);
+
+        mvc.perform(get("/api/breaks/" + breakId(date, "AAPL")))
+                .andExpect(jsonPath("$.status").value("ESCALATED"));
+    }
+
+    /** The symbol's latest break of the date. */
+    private String breakId(String date, String symbol) throws Exception {
+        String runId = JsonPath.read(json(mvc.perform(get("/api/overview?tradeDate=" + date))), "$.latestRun.runId");
+        return JsonPath.read(json(mvc.perform(get("/api/breaks?runId=" + runId + "&symbol=" + symbol))),
+                "$.content[0].breakId");
+    }
+
+    private void act(String breakId, String action, String note) throws Exception {
+        mvc.perform(post("/api/breaks/" + breakId + "/" + action).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"" + note + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private void uploadSettlement(String date, String row) throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "dtcc.csv", "text/csv",
+                ("symbol,settled_shares\n" + row + "\n").getBytes());
+        mvc.perform(multipart("/api/settlements/upload").file(file).param("tradeDate", date).param("replace", "true"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void operatorActionsFollowTheStateMachineAndAreAudited() throws Exception {
         String date = "2026-11-04";
         trade(date, "AAPL", "1.00000000");

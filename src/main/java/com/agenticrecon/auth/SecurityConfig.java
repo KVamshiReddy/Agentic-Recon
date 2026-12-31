@@ -41,6 +41,7 @@ import java.util.function.Supplier;
  * <ul>
  *   <li><b>People</b> sign in with a username and password at
  *       {@code POST /api/auth/login}. The session lives in an HttpOnly cookie,
+ *       the person is read again on every call (see {@link CurrentUserFilter}),
  *       and every POST, PUT and DELETE must carry the CSRF token: the UI copies
  *       the {@code XSRF-TOKEN} cookie into an {@code X-XSRF-TOKEN} header.</li>
  *   <li><b>Agents and other programs</b> send {@code Authorization: Bearer ark_...}
@@ -56,6 +57,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ApiKeyService apiKeyService,
+                                                   AppUserDetailsService userDetailsService,
                                                    CsrfTokenRepository csrfTokenRepository,
                                                    SecurityContextRepository securityContextRepository,
                                                    ObjectMapper objectMapper) throws Exception {
@@ -84,6 +86,7 @@ public class SecurityConfig {
 
         http.addFilterBefore(new ApiKeyAuthenticationFilter(apiKeyService, objectMapper),
                 BasicAuthenticationFilter.class);
+        http.addFilterBefore(new CurrentUserFilter(userDetailsService), ApiKeyAuthenticationFilter.class);
 
         http.authorizeHttpRequests(auth -> auth
                 // Signing in, and the API description for people and agents.

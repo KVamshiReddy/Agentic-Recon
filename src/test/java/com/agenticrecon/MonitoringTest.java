@@ -11,6 +11,7 @@ import com.agenticrecon.reconciliation.ReconciliationRun;
 import com.agenticrecon.reconciliation.ReconciliationRunRepository;
 import com.agenticrecon.reconciliation.RunStatus;
 import com.agenticrecon.triage.BreakTriageService;
+import com.jayway.jsonpath.JsonPath;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -25,6 +27,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * The operations check reports each failed run and each ageing break once, and
@@ -221,6 +226,22 @@ class MonitoringTest extends ApiTestSupport {
         assertThat(alerts).hasSize(1);
         assertThat(alerts.get(0).details()).hasSize(1);
         assertThat(alerts.get(0).details().get(0)).contains("ORCL").contains("MISSING_SETTLEMENT");
+    }
+
+    @Test
+    void aRerunDoesNotReportABreakAPersonClosed() throws Exception {
+        String date = "2026-12-02";
+        trade(date, "AMD", "1.00000000");
+        generateSettlement(date, "critical=1");
+        String runId = runReconciliation(date);
+        assertThat(mentions(monitor.check(), date)).isTrue();
+        String breakId = JsonPath.read(json(mvc.perform(get("/api/breaks?runId=" + runId))), "$.content[0].breakId");
+        mvc.perform(post("/api/breaks/" + breakId + "/close").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"note\":\"Explained by the broker\"}")).andExpect(status().isOk());
+
+        runReconciliation(date);
+
+        assertThat(mentions(monitor.check(), date)).isFalse();
     }
 
     @Test

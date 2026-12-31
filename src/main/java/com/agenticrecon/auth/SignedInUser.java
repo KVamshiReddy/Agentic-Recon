@@ -16,8 +16,8 @@ import java.util.List;
  * API key. Controllers receive it with {@code @AuthenticationPrincipal} and
  * pass {@link #companyId()} and {@link #actor()} on to the services.
  *
- * Kept in the HTTP session for people, so it is Serializable. A change to the
- * user (role, company) takes effect at their next sign-in.
+ * Kept in the HTTP session for people, so it is Serializable. {@link CurrentUserFilter}
+ * reads the person again on every call, so a change to them applies at once.
  */
 public final class SignedInUser implements UserDetails, CredentialsContainer, Serializable {
 

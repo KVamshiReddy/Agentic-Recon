@@ -235,6 +235,49 @@ class AuthApiTest extends ApiTestSupport {
     }
 
     @Test
+    void disablingAPersonEndsTheirOpenSession() throws Exception {
+        ensureUser(COMPANY, "dora", Role.OPERATOR);
+        MockHttpSession session = signIn("dora");
+        anonymous.perform(get("/api/overview").session(session)).andExpect(status().isOk());
+
+        updateUser("dora", "OPERATOR", false);
+
+        anonymous.perform(get("/api/overview").session(session))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Sign in to continue."));
+        // Enabling the account again does not bring the old session back.
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    void aRoleChangeAppliesToAnOpenSession() throws Exception {
+        ensureUser(COMPANY, "remy", Role.ADMIN);
+        MockHttpSession session = signIn("remy");
+        anonymous.perform(get("/api/admin/users").session(session)).andExpect(status().isOk());
+
+        updateUser("remy", "OPERATOR", true);
+
+        anonymous.perform(get("/api/admin/users").session(session)).andExpect(status().isForbidden());
+        anonymous.perform(get("/api/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[0]").value("OPERATOR"));
+    }
+
+    private MockHttpSession signIn(String username) throws Exception {
+        return (MockHttpSession) anonymous.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(login(username, PASSWORD)))
+                .andExpect(status().isOk())
+                .andReturn().getRequest().getSession(false);
+    }
+
+    private void updateUser(String username, String role, boolean enabled) throws Exception {
+        mvc.perform(put("/api/admin/users/" + username).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"" + username + "\",\"role\":\"" + role
+                                + "\",\"enabled\":" + enabled + "}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void peopleChangeTheirOwnPassword() throws Exception {
         ensureUser(COMPANY, "carol", Role.OPERATOR);
         var carol = mvcAs("carol");
