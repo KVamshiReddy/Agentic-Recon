@@ -302,7 +302,7 @@ see [`frontend/AUTH.md`](../frontend/AUTH.md).
   down, and people sharing one office address share the limit. Locking an
   account after repeated failures isn't built.
 - API key guesses aren't limited.
-- Alerts only go to the log.
+- Alerts go to the log, and to Slack for one company (`SLACK_WEBHOOK_URL`, `SLACK_COMPANY`).
 - One server, one copy of the app: if it is down, the app is down.
 
 ### Before real customers
@@ -310,7 +310,7 @@ see [`frontend/AUTH.md`](../frontend/AUTH.md).
 - [ ] A full security review
 - [ ] Nightly backups stored off the server, and a practised restore
 - [ ] Account lockout after repeated wrong passwords
-- [ ] Alerts that reach a person (Slack or e-mail)
+- [ ] Slack alerts set up for the company, and someone watching the channel
 - [ ] The volume test
 - [ ] Carried-over positions, for customers whose files hold total holdings
 
