@@ -226,6 +226,23 @@ SLACK_COMPANY=DEFAULT
 `SLACK_COMPANY` is the code of the one company whose alerts are posted. Until it
 is set, alerts wait. Each alert links to the app at your domain.
 
+### Step 9, optional: invitation emails
+
+New people get an email with a link to choose their password. Any SMTP server
+with STARTTLS works, for example Amazon SES. Add its details to `.env` and run
+`docker compose up -d`:
+
+```text
+MAIL_HOST=the SMTP server
+MAIL_USERNAME=the SMTP user
+MAIL_PASSWORD=the SMTP password; keep it secret
+MAIL_FROM=an address the provider lets you send from
+```
+
+Use port 587 (the default): EC2 blocks port 25. A new SES account can only send
+to addresses you have verified, until AWS lifts that limit at your request.
+Without these settings the app shows each link to the admin to pass on.
+
 ## 5. Look after it
 
 Run these in the `Agentic-Recon` folder on the server.

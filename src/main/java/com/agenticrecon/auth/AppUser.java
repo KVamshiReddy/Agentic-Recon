@@ -43,6 +43,10 @@ public class AppUser {
     @Column(name = "display_name", nullable = false)
     private String displayName;
 
+    /** Where invitations go. Null for people added without one. */
+    @Column(name = "email")
+    private String email;
+
     /** BCrypt hash. The password itself is never stored. */
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
@@ -58,6 +62,17 @@ public class AppUser {
 
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
+
+    /** False until an invited person has chosen their password. */
+    @Column(name = "joined", nullable = false)
+    private boolean joined;
+
+    /** SHA-256 of the secret in the open link, or null when there is none. */
+    @Column(name = "invite_hash")
+    private String inviteHash;
+
+    @Column(name = "invite_expires_at")
+    private LocalDateTime inviteExpiresAt;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;

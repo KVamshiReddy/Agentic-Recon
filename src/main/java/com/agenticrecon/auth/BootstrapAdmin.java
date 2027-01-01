@@ -53,7 +53,7 @@ public class BootstrapAdmin implements ApplicationRunner {
             new SecureRandom().nextBytes(bytes);
             initialPassword = HexFormat.of().formatHex(bytes);
         }
-        AppUser admin = userService.createUser(company.getId(), username, "Platform admin", initialPassword,
+        AppUser admin = userService.createUser(company.getId(), username, "Platform admin", null, initialPassword,
                 Role.ADMIN, true);
         auditService.record(company.getId(), AuditService.ENTITY_USER, admin.getUsername(), "CREATED",
                 AuditService.SYSTEM_ACTOR, "first platform admin, created at first start");

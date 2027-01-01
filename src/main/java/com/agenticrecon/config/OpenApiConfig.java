@@ -82,6 +82,8 @@ public class OpenApiConfig {
      * these are re-published as {@code allOf: [$ref], nullable: true}.
      */
     private static final Map<String, Set<String>> NULLABLE_REFERENCES = Map.of(
+            "CreatedCompanyResponse", Set.of("invite"),
+            "CreatedUserResponse", Set.of("invite"),
             "OverviewResponse", Set.of("latestRun"),
             "SettlementPreviewResponse", Set.of("mapping"));
 

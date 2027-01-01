@@ -11,6 +11,10 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     Optional<AppUser> findByCompanyIdAndUsername(Long companyId, String username);
 
+    Optional<AppUser> findByInviteHash(String inviteHash);
+
+    List<AppUser> findByCompanyIdAndRoleOrderByUsernameAsc(Long companyId, Role role);
+
     boolean existsByUsername(String username);
 
     List<AppUser> findByCompanyIdOrderByUsernameAsc(Long companyId);

@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { Building2 } from 'lucide-react'
-import type { CompanyInfo } from '../api/client'
-import { useCompanies, useCreateCompany, useRenameCompany } from '../api/hooks'
+import type { CompanyInfo, Invite } from '../api/client'
+import { useCompanies, useCreateCompany, useInviteCompanyAdmin, useRenameCompany } from '../api/hooks'
+import { LinkToPassOn, PersonStatusText, SendLinkForm } from '../components/invite'
 import { Button, Card, ErrorBox, Field, Input, PageHeader, Spinner, Table, Td, Th } from '../components/ui'
 import { dateTime } from '../lib/format'
 import { useAuth } from '../state/auth'
-
-const MIN_PASSWORD = 12
 
 /** The companies on this platform. Only the platform admin sees this page. */
 export function CompaniesPage() {
@@ -38,6 +37,7 @@ export function CompaniesPage() {
                 <tr>
                   <Th>Code</Th>
                   <Th>Name</Th>
+                  <Th>Admins</Th>
                   <Th>Created</Th>
                   <Th />
                 </tr>
@@ -60,26 +60,85 @@ function CompanyRow({ company }: { company: CompanyInfo }) {
   const rename = useRenameCompany()
   const [name, setName] = useState(company.name)
   const changed = name.trim() !== company.name
+  const { user } = useAuth()
+  const invite = useInviteCompanyAdmin()
+  const [sendingTo, setSendingTo] = useState<string | null>(null)
+  const [toPassOn, setToPassOn] = useState<Invite | null>(null)
 
   return (
-    <tr>
-      <Td numeric>{company.code}</Td>
-      <Td>
-        <Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} aria-label="Name" className="h-8 w-64" />
-      </Td>
-      <Td>{dateTime(company.createdAt)}</Td>
-      <Td align="right">
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={!changed || !name.trim()}
-          busy={rename.isPending}
-          onClick={() => rename.mutate({ code: company.code, name: name.trim() })}
-        >
-          Rename
-        </Button>
-      </Td>
-    </tr>
+    <>
+      <tr>
+        <Td numeric>{company.code}</Td>
+        <Td>
+          <Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} aria-label="Name" className="h-8 w-64 min-w-40" />
+        </Td>
+        <Td>
+          <ul className="space-y-2">
+            {company.admins.map((admin) => (
+              <li key={admin.username} className="flex items-center gap-4">
+                <div className="min-w-44">
+                  <div>
+                    {admin.displayName} <span className="font-mono text-xs text-ink-2">{admin.username}</span>
+                  </div>
+                  {admin.email && <div className="text-xs text-ink-2">{admin.email}</div>}
+                  <PersonStatusText status={admin.status} />
+                </div>
+                {admin.status !== 'DISABLED' && admin.username !== user?.username && (
+                  <Button size="sm" onClick={() => setSendingTo(sendingTo === admin.username ? null : admin.username)}>
+                    Send link
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Td>
+        <Td>{dateTime(company.createdAt)}</Td>
+        <Td align="right">
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!changed || !name.trim()}
+            busy={rename.isPending}
+            onClick={() => rename.mutate({ code: company.code, name: name.trim() })}
+          >
+            Rename
+          </Button>
+        </Td>
+      </tr>
+      {company.admins.map((admin) => (
+        sendingTo === admin.username && (
+          <tr key={admin.username}>
+            <td colSpan={5} className="border-b border-line bg-wash px-4 py-3">
+              <SendLinkForm
+                username={admin.username}
+                email={admin.email}
+                busy={invite.isPending}
+                error={invite.error}
+                onCancel={() => setSendingTo(null)}
+                onSend={(email) =>
+                  invite.mutate(
+                    { code: company.code, username: admin.username, email },
+                    {
+                      onSuccess: (result) => {
+                        setSendingTo(null)
+                        setToPassOn(result.emailed ? null : result)
+                      },
+                    },
+                  )
+                }
+              />
+            </td>
+          </tr>
+        )
+      ))}
+      {toPassOn && (
+        <tr>
+          <td colSpan={5} className="border-b border-line px-4 py-3">
+            <LinkToPassOn invite={toPassOn} onDone={() => setToPassOn(null)} />
+          </td>
+        </tr>
+      )}
+    </>
   )
 }
 
@@ -89,19 +148,20 @@ function CreateCompany() {
   const [name, setName] = useState('')
   const [adminUsername, setAdminUsername] = useState('')
   const [adminDisplayName, setAdminDisplayName] = useState('')
-  const [adminPassword, setAdminPassword] = useState('')
+  const [adminEmail, setAdminEmail] = useState('')
+  const [toPassOn, setToPassOn] = useState<Invite | null>(null)
 
   const ready =
     code.trim().length >= 2 &&
     name.trim() &&
     adminUsername.trim().length >= 3 &&
     adminDisplayName.trim() &&
-    adminPassword.length >= MIN_PASSWORD
+    adminEmail.trim()
 
   return (
     <Card
       title="Add a company"
-      subtitle="It starts with the default profile (8 decimals against 2, HALF_UP). Its admin can change that and add their people."
+      subtitle="It starts with the default profile (8 decimals against 2, HALF_UP). Its admin gets an email with a link to choose a password, then can change the profile and add their people."
     >
       <form
         className="space-y-4"
@@ -113,15 +173,16 @@ function CreateCompany() {
               name: name.trim(),
               adminUsername: adminUsername.trim(),
               adminDisplayName: adminDisplayName.trim(),
-              adminPassword,
+              adminEmail: adminEmail.trim(),
             },
             {
-              onSuccess: () => {
+              onSuccess: (created) => {
+                setToPassOn(created.invite && !created.invite.emailed ? created.invite : null)
                 setCode('')
                 setName('')
                 setAdminUsername('')
                 setAdminDisplayName('')
-                setAdminPassword('')
+                setAdminEmail('')
               },
             },
           )
@@ -140,8 +201,8 @@ function CreateCompany() {
           <Field label="Their admin's name">
             <Input value={adminDisplayName} maxLength={200} onChange={(e) => setAdminDisplayName(e.target.value)} />
           </Field>
-          <Field label="Their admin's first password" hint={`At least ${MIN_PASSWORD} characters. They should change it after signing in.`}>
-            <Input type="password" autoComplete="new-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} />
+          <Field label="Their admin's email" hint="They get a link to choose their own password.">
+            <Input type="email" autoComplete="off" value={adminEmail} maxLength={254} onChange={(e) => setAdminEmail(e.target.value)} />
           </Field>
         </div>
         {create.error && <ErrorBox error={create.error} />}
@@ -149,6 +210,11 @@ function CreateCompany() {
           Add company
         </Button>
       </form>
+      {toPassOn && (
+        <div className="mt-4">
+          <LinkToPassOn invite={toPassOn} onDone={() => setToPassOn(null)} />
+        </div>
+      )}
     </Card>
   )
 }

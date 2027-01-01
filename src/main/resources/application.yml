@@ -38,6 +38,26 @@ spring:
       pageable:
         max-page-size: 200
 
+  # Invitation emails, through any SMTP server. Off until MAIL_HOST is set; an
+  # admin is then shown each person's link to pass on. The sender address and
+  # the address in the link are app.mail.from and app.public-url below.
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          # Never send the password or a link over an unencrypted connection.
+          starttls:
+            enable: true
+            required: true
+          # Someone is waiting for the answer: give up after a few seconds.
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
+
   # AI: suggests which columns of an unfamiliar settlement file hold the
   # symbol and the settled shares. Off by default: the app and the tests run
   # without AWS. To turn it on, set AI_CHAT_MODEL=bedrock-converse, and give
@@ -111,8 +131,12 @@ app:
     automatic-breaks-per-run: ${AUTO_TRIAGE_BREAKS:3}
     # Rounds of tool calls the AI may make for one break before it is stopped.
     max-tool-rounds: 6
-  # Where people open the app, for links in alerts. Empty: no links.
+  # Where people open the app, for links in alerts and invitations. Empty: no
+  # links in alerts, and invitations are not emailed.
   public-url: ${APP_URL:}
+  mail:
+    # The sender of invitations. Your mail provider must allow this address.
+    from: ${MAIL_FROM:}
   # Alerts to Slack. Off until SLACK_WEBHOOK_URL is set. One company only (its
   # code), because a channel must not show another company's data.
   slack:
@@ -179,6 +203,10 @@ management:
       probes:
         enabled: true
       show-details: always
+  health:
+    mail:
+      # A mail server that is down must not mark the whole app as down.
+      enabled: false
   metrics:
     tags:
       application: agentic-recon

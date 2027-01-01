@@ -1,6 +1,22 @@
 {
   "components" : {
     "schemas" : {
+      "AcceptInviteRequest" : {
+        "properties" : {
+          "password" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "token" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "password", "token" ],
+        "type" : "object"
+      },
       "ApiKeyResponse" : {
         "properties" : {
           "active" : {
@@ -209,6 +225,26 @@
         "required" : [ "quantityColumn", "symbolColumn", "tradeDateColumn" ],
         "type" : "object"
       },
+      "CompanyAdmin" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "INVITED", "INVITE_EXPIRED", "DISABLED" ],
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName", "email", "status", "username" ],
+        "type" : "object"
+      },
       "CompanyRef" : {
         "properties" : {
           "code" : {
@@ -223,6 +259,12 @@
       },
       "CompanyResponse" : {
         "properties" : {
+          "admins" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompanyAdmin"
+            },
+            "type" : "array"
+          },
           "code" : {
             "type" : "string"
           },
@@ -234,7 +276,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "code", "createdAt", "name" ],
+        "required" : [ "admins", "code", "createdAt", "name" ],
         "type" : "object"
       },
       "CreateApiKeyRequest" : {
@@ -259,6 +301,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "adminEmail" : {
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "adminPassword" : {
             "maxLength" : 200,
             "minLength" : 0,
@@ -280,13 +328,19 @@
             "type" : "string"
           }
         },
-        "required" : [ "adminDisplayName", "adminPassword", "adminUsername", "code", "name" ],
+        "required" : [ "adminDisplayName", "adminUsername", "code", "name" ],
         "type" : "object"
       },
       "CreateUserRequest" : {
         "properties" : {
           "displayName" : {
             "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "email" : {
+            "format" : "email",
+            "maxLength" : 254,
             "minLength" : 0,
             "type" : "string"
           },
@@ -305,7 +359,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "displayName", "password", "role", "username" ],
+        "required" : [ "displayName", "role", "username" ],
         "type" : "object"
       },
       "CreatedApiKeyResponse" : {
@@ -318,6 +372,46 @@
           }
         },
         "required" : [ "apiKey", "key" ],
+        "type" : "object"
+      },
+      "CreatedCompanyResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "invite" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/InviteResponse"
+            } ],
+            "nullable" : true
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "invite", "name" ],
+        "type" : "object"
+      },
+      "CreatedUserResponse" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "invite" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/InviteResponse"
+            } ],
+            "nullable" : true
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "INVITED", "INVITE_EXPIRED", "DISABLED" ],
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName", "invite", "status", "username" ],
         "type" : "object"
       },
       "Failure" : {
@@ -374,6 +468,67 @@
           }
         },
         "required" : [ "cleared", "fix", "reconciled", "symbol" ],
+        "type" : "object"
+      },
+      "InviteRequest" : {
+        "properties" : {
+          "email" : {
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "email" ],
+        "type" : "object"
+      },
+      "InviteResponse" : {
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "emailed" : {
+            "type" : "boolean"
+          },
+          "problem" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "token" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "email", "emailed", "problem", "token", "username" ],
+        "type" : "object"
+      },
+      "InviteTokenRequest" : {
+        "properties" : {
+          "token" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "token" ],
+        "type" : "object"
+      },
+      "InvitedPersonResponse" : {
+        "properties" : {
+          "companyName" : {
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "companyName", "displayName", "username" ],
         "type" : "object"
       },
       "LoginRequest" : {
@@ -1228,6 +1383,10 @@
           "displayName" : {
             "type" : "string"
           },
+          "email" : {
+            "nullable" : true,
+            "type" : "string"
+          },
           "enabled" : {
             "type" : "boolean"
           },
@@ -1238,11 +1397,15 @@
             "enum" : [ "ADMIN", "OPERATOR", "AGENT" ],
             "type" : "string"
           },
+          "status" : {
+            "enum" : [ "ACTIVE", "INVITED", "INVITE_EXPIRED", "DISABLED" ],
+            "type" : "string"
+          },
           "username" : {
             "type" : "string"
           }
         },
-        "required" : [ "createdAt", "displayName", "enabled", "platformAdmin", "role", "username" ],
+        "required" : [ "createdAt", "displayName", "email", "enabled", "platformAdmin", "role", "status", "username" ],
         "type" : "object"
       }
     },
@@ -1372,7 +1535,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CompanyResponse"
+                  "$ref" : "#/components/schemas/CreatedCompanyResponse"
                 }
               }
             },
@@ -1409,6 +1572,49 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CompanyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "company-controller" ]
+      }
+    },
+    "/api/admin/companies/{code}/admins/{username}/invite" : {
+      "post" : {
+        "operationId" : "invite_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "username",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InviteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InviteResponse"
                 }
               }
             },
@@ -1455,7 +1661,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/UserResponse"
+                  "$ref" : "#/components/schemas/CreatedUserResponse"
                 }
               }
             },
@@ -1501,6 +1707,42 @@
         "tags" : [ "admin-controller" ]
       }
     },
+    "/api/admin/users/{username}/invite" : {
+      "post" : {
+        "operationId" : "invite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "username",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InviteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InviteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
     "/api/admin/users/{username}/password" : {
       "post" : {
         "operationId" : "setPassword",
@@ -1528,6 +1770,55 @@
           }
         },
         "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/auth/invite/accept" : {
+      "post" : {
+        "operationId" : "acceptInvite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AcceptInviteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/invite/check" : {
+      "post" : {
+        "operationId" : "checkInvite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InviteTokenRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvitedPersonResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
       }
     },
     "/api/auth/login" : {

@@ -11,9 +11,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -27,6 +30,9 @@ public class UserService {
 
     public static final int MIN_PASSWORD_LENGTH = 12;
 
+    /** How long the link in an invitation works. */
+    public static final int INVITE_DAYS = 3;
+
     /** Lower-case letters, digits, dot, dash and underscore; 3 to 100 characters. */
     private static final Pattern USERNAME = Pattern.compile("[a-z0-9._-]{3,100}");
 
@@ -34,6 +40,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final TradingCalendar calendar;
+    private final SecureRandom random = new SecureRandom();
 
     @Transactional(readOnly = true)
     public List<AppUser> list(Long companyId) {
@@ -42,8 +49,8 @@ public class UserService {
 
     @Transactional
     public AppUser create(Long companyId, CreateUserRequest request, String actor) {
-        AppUser user = createUser(companyId, request.username(), request.displayName(), request.password(),
-                request.role(), false);
+        AppUser user = createUser(companyId, request.username(), request.displayName(), request.email(),
+                request.password(), request.role(), false);
         auditService.record(companyId, AuditService.ENTITY_USER, user.getUsername(), "CREATED", actor,
                 "role " + user.getRole());
         return user;
@@ -51,11 +58,12 @@ public class UserService {
 
     /**
      * Creates a person without auditing; the caller records why. Used for a
-     * company's first admin and for the platform admin at first start.
+     * company's first admin and for the platform admin at first start. Without a
+     * password they must have an email: they choose one with the link sent there.
      */
     @Transactional
-    public AppUser createUser(Long companyId, String username, String displayName, String password, Role role,
-                              boolean platformAdmin) {
+    public AppUser createUser(Long companyId, String username, String displayName, String email, String password,
+                              Role role, boolean platformAdmin) {
         String normalized = normalize(username);
         List<String> errors = new ArrayList<>();
         if (!USERNAME.matcher(normalized).matches()) {
@@ -64,18 +72,26 @@ public class UserService {
         if (role == Role.AGENT) {
             errors.add("role must be ADMIN or OPERATOR: AGENT is for API keys");
         }
-        errors.addAll(passwordProblems(password));
+        boolean hasPassword = password != null && !password.isEmpty();
+        boolean hasEmail = email != null && !email.isBlank();
+        if (hasPassword || !hasEmail) {
+            errors.addAll(passwordProblems(password));
+        }
         if (!errors.isEmpty()) {
             throw new BadRequestException("Invalid user", errors);
         }
         if (userRepository.existsByUsername(normalized)) {
             throw new ConflictException("The username '" + normalized + "' is taken");
         }
+        // Until an invited person chooses a password, theirs is random and known to nobody.
+        String firstPassword = hasPassword ? password : newSecret();
         AppUser user = userRepository.save(AppUser.builder()
                 .companyId(companyId)
                 .username(normalized)
                 .displayName(displayName.strip())
-                .passwordHash(passwordEncoder.encode(password))
+                .email(hasEmail ? email.strip() : null)
+                .passwordHash(passwordEncoder.encode(firstPassword))
+                .joined(hasPassword)
                 .role(role)
                 .platformAdmin(platformAdmin)
                 .enabled(true)
@@ -130,7 +146,7 @@ public class UserService {
         if (!errors.isEmpty()) {
             throw new BadRequestException("Invalid password", errors);
         }
-        user.setPasswordHash(passwordEncoder.encode(password));
+        choosePassword(user, password);
         auditService.record(companyId, AuditService.ENTITY_USER, user.getUsername(), "PASSWORD_SET", actor,
                 "password set by an admin");
     }
@@ -146,9 +162,82 @@ public class UserService {
         if (!errors.isEmpty()) {
             throw new BadRequestException("Invalid password", errors);
         }
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        choosePassword(user, newPassword);
         auditService.record(me.companyId(), AuditService.ENTITY_USER, user.getUsername(), "PASSWORD_CHANGED",
                 me.actor(), "changed their own password");
+    }
+
+    /**
+     * Makes a new link for someone to choose their password, and returns its
+     * secret. Any earlier link stops working; their current password does not.
+     */
+    @Transactional
+    public String startInvite(Long companyId, String username, String email, String actor) {
+        AppUser user = get(companyId, username);
+        if (!user.isEnabled()) {
+            throw new ConflictException(user.getUsername() + " is disabled. Enable the account first.");
+        }
+        String token = newSecret();
+        user.setEmail(email.strip());
+        user.setInviteHash(ApiKeyService.hash(token));
+        user.setInviteExpiresAt(calendar.now().plusDays(INVITE_DAYS));
+        auditService.record(companyId, AuditService.ENTITY_USER, user.getUsername(), "INVITED", actor,
+                "link to choose a password, for " + user.getEmail());
+        return token;
+    }
+
+    /** The person an open link belongs to. The same answer for every link that doesn't work. */
+    @Transactional(readOnly = true)
+    public AppUser findInvited(String token) {
+        Optional<AppUser> user = userRepository.findByInviteHash(ApiKeyService.hash(token));
+        if (user.isEmpty() || !user.get().isEnabled() || inviteExpired(user.get())) {
+            throw new BadRequestException("This link has expired or was already used. Ask for a new one.");
+        }
+        return user.get();
+    }
+
+    /** The person chooses their password. The link stops working. */
+    @Transactional
+    public void acceptInvite(String token, String password) {
+        AppUser user = findInvited(token);
+        List<String> errors = passwordProblems(password);
+        if (!errors.isEmpty()) {
+            throw new BadRequestException("Invalid password", errors);
+        }
+        choosePassword(user, password);
+        auditService.record(user.getCompanyId(), AuditService.ENTITY_USER, user.getUsername(), "PASSWORD_CHANGED",
+                user.getUsername(), "chose a password with their link");
+    }
+
+    public PersonStatus statusOf(AppUser user) {
+        if (!user.isEnabled()) {
+            return PersonStatus.DISABLED;
+        }
+        if (user.isJoined()) {
+            return PersonStatus.ACTIVE;
+        }
+        if (user.getInviteHash() == null || inviteExpired(user)) {
+            return PersonStatus.INVITE_EXPIRED;
+        }
+        return PersonStatus.INVITED;
+    }
+
+    private boolean inviteExpired(AppUser user) {
+        return user.getInviteExpiresAt().isBefore(calendar.now());
+    }
+
+    /** A new password also ends any open link: it was for choosing one. */
+    private void choosePassword(AppUser user, String password) {
+        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setJoined(true);
+        user.setInviteHash(null);
+        user.setInviteExpiresAt(null);
+    }
+
+    private String newSecret() {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
     }
 
     @Transactional(readOnly = true)

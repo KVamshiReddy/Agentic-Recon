@@ -187,11 +187,11 @@ The log then shows `AI column suggestions are on`, `AI break triage is on` and `
 Docker Desktop must be running. The tests start their own throwaway PostgreSQL and Kafka in Docker and never touch your database or broker.
 
 ```powershell
-.\mvnw.cmd test                                      # 196 backend + 46 frontend tests
+.\mvnw.cmd test                                      # 204 backend + 46 frontend tests
 .\mvnw.cmd test "-Dskip.npm" "-Dskip.installnodenpm" # backend only, faster
 ```
 
-One more test clicks through the whole flow in a real browser (Chrome): add a duplicate trade, load a settlement file, reconcile, approve the fix. It starts the built app itself, on an in-memory database and port 18090:
+Two more tests click through the app in a real browser (Chrome): one adds a duplicate trade, loads a settlement file, reconciles and approves the fix; the other invites a new company's admin, who chooses a password and signs in. They start the built app themselves, on an in-memory database and port 18090:
 
 ```powershell
 .\mvnw.cmd package
@@ -334,8 +334,8 @@ The UI in `frontend/` is bundled into the jar by the Maven build, so the app ser
 | **Trades** | Simulate fills, browse the ledger with each fill's side, add a trade by hand (one that is missing, or the right version of a wrong one), and cancel a fill booked by mistake |
 | **Sign in** (`/login`) | Username and password. Every page but Home needs a sign-in, and shows only your company's data |
 | **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history. Admins save; everyone can preview |
-| **Account & access** | Change your password. Admins also manage the company's people (role, disable, reset password) and API keys for agents |
-| **Companies** | Platform admin only: add a company with its first admin, rename companies |
+| **Account & access** | Change your password. Admins also manage the company's people (invite by email, role, disable, reset password) and API keys for agents |
+| **Companies** | Platform admin only: add a company and invite its first admin by email, see whether its admins have joined, send them a new link, rename companies |
 
 Every working page has a collapsible "How this page works" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date in the top bar applies to every screen. The top bar also shows who is signed in; that username is what the audit trail records.
 
@@ -430,9 +430,11 @@ POST /api/breaks/triage?tradeDate=                AI triage of the date's open t
 ```
 GET  /api/auth/me  ·  POST /api/auth/login  ·  POST /api/auth/logout  ·  POST /api/auth/password
 GET  /api/admin/users  ·  POST /api/admin/users  ·  PUT /api/admin/users/{username}
-POST /api/admin/users/{username}/password                                      ADMIN
+POST /api/admin/users/{username}/password  ·  POST /api/admin/users/{username}/invite   ADMIN
 GET  /api/admin/api-keys  ·  POST /api/admin/api-keys  ·  POST /api/admin/api-keys/{id}/revoke   ADMIN
 GET  /api/admin/companies  ·  POST /api/admin/companies  ·  PUT /api/admin/companies/{code}  platform admin
+POST /api/admin/companies/{code}/admins/{username}/invite                      platform admin
+POST /api/auth/invite/check  ·  POST /api/auth/invite/accept                   no sign-in, a link
 ```
 
 ### Settlement file format
@@ -680,7 +682,10 @@ Prometheus alert rules to start from:
 | `BREAK_AGEING_DAYS` | `2` | trading days after its trade date before an open break is ageing |
 | `SLACK_WEBHOOK_URL` | | posts alerts to Slack when set |
 | `SLACK_COMPANY` | | code of the one company whose alerts are posted; until it is set, alerts wait and are tried again |
-| `APP_URL` | | where people open the app, for the link in each Slack message |
+| `APP_URL` | | where people open the app, for the links in Slack messages and invitations |
+| `MAIL_HOST`, `MAIL_PORT` | , `587` | SMTP server for invitations. Until `MAIL_HOST`, `MAIL_FROM` and `APP_URL` are all set, the admin is shown the link to pass on |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | | sign-in for the SMTP server. For Gmail, an app password |
+| `MAIL_FROM` | | the sender; your mail provider must allow it |
 
 ### Settings in a .env file
 
@@ -757,7 +762,7 @@ src/main/resources/
 └── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
                      V3__companies_users_tenancy.sql, V4__settlement_column_mappings.sql,
                      V5__trade_side_and_cancels.sql, V6__alert_reporting.sql,
-                     V7__serious_break_reporting.sql
+                     V7__serious_break_reporting.sql, V8__invitations.sql
 
 src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest
@@ -769,6 +774,7 @@ src/test/java/com/agenticrecon/
 ├── SettlementImportApiTest      unfamiliar files: preview, AI suggestion (fake), confirm, remember
 ├── ProfileApiTest               precision profiles: validation, history, runs keep their settings
 ├── AuthApiTest                  sign-in, CSRF, roles, API keys, people, companies
+├── InvitationApiTest            emailed links to choose a password
 ├── TenantIsolationTest          one company never sees or changes another's data
 ├── RunFailureTest               failed runs are recorded and leave nothing behind
 ├── KafkaIngestTest              fills from Kafka: recorded once, bad ones on the dead-letter topic
@@ -791,7 +797,7 @@ frontend/
 ├── src/state/       who is signed in; selected trade date
 ├── src/components/  layout, sign-in gate, tables, charts, break panel, badges, help boxes
 ├── src/pages/       Home, Tour, Dashboard, Positions, Breaks, Runs, RunDetail, Settlement,
-│                    Trades, Profile, Login, Account, Companies, NotFound
+│                    Trades, Profile, Login, Join, Account, Companies, NotFound
 └── src/lib/         decimal, precision, calendar and break-state helpers (with tests)
 
 docs/

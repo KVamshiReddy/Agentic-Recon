@@ -13,6 +13,7 @@ import {
   type Break,
   type BreakCategory,
   type BreakStatus,
+  type Invite,
   type ProposedFix,
   type Paged,
   type Trade,
@@ -432,11 +433,44 @@ export function useUsers(enabled: boolean) {
   })
 }
 
+/** Adds a person and emails them a link to choose their password. */
 export function useCreateUser() {
   return useWrite(
-    (v: { username: string; displayName: string; password: string; role: Role }) =>
+    (v: { username: string; displayName: string; email: string; role: Role }) =>
       unwrap(api.POST('/api/admin/users', { body: v })),
-    { success: (u) => `Added ${u.username}` },
+    { success: (u) => (u.invite?.emailed ? `Added ${u.username} and emailed ${u.invite.email}` : `Added ${u.username}`) },
+  )
+}
+
+/** Nothing when the email did not go out: the page then shows the link to pass on. */
+function linkSent(invite: Invite): string | null {
+  return invite.emailed ? `Link sent to ${invite.email}` : null
+}
+
+export function useInviteUser() {
+  return useWrite(
+    (v: { username: string; email: string }) =>
+      unwrap(
+        api.POST('/api/admin/users/{username}/invite', {
+          params: { path: { username: v.username } },
+          body: { email: v.email },
+        }),
+      ),
+    { success: linkSent },
+  )
+}
+
+/** The platform admin sends a company's admin a new link. */
+export function useInviteCompanyAdmin() {
+  return useWrite(
+    (v: { code: string; username: string; email: string }) =>
+      unwrap(
+        api.POST('/api/admin/companies/{code}/admins/{username}/invite', {
+          params: { path: { code: v.code, username: v.username } },
+          body: { email: v.email },
+        }),
+      ),
+    { success: linkSent },
   )
 }
 
@@ -499,9 +533,9 @@ export function useCompanies(enabled: boolean) {
 
 export function useCreateCompany() {
   return useWrite(
-    (v: { code: string; name: string; adminUsername: string; adminDisplayName: string; adminPassword: string }) =>
+    (v: { code: string; name: string; adminUsername: string; adminDisplayName: string; adminEmail: string }) =>
       unwrap(api.POST('/api/admin/companies', { body: v })),
-    { success: (c) => `Created ${c.name} (${c.code})` },
+    { success: (c) => (c.invite?.emailed ? `Created ${c.name} and emailed ${c.invite.email}` : `Created ${c.name}`) },
   )
 }
 

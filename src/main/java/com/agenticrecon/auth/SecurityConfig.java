@@ -89,8 +89,8 @@ public class SecurityConfig {
         http.addFilterBefore(new CurrentUserFilter(userDetailsService), ApiKeyAuthenticationFilter.class);
 
         http.authorizeHttpRequests(auth -> auth
-                // Signing in, and the API description for people and agents.
-                .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                // Signing in, choosing a first password, and the API description for people and agents.
+                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/invite/*").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/api/auth/**").authenticated()
 

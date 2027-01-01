@@ -38,6 +38,7 @@ public class AuthController {
     private final CsrfTokenRepository csrfTokenRepository;
     private final UserService userService;
     private final AppUserDetailsService userDetailsService;
+    private final InviteService inviteService;
 
     /** Who is signed in: a person, or a program using an API key. 401 when nobody is. */
     @GetMapping("/me")
@@ -88,6 +89,19 @@ public class AuthController {
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
+    }
+
+    /** Who a link is for. 400 when it has expired or was used. */
+    @PostMapping("/invite/check")
+    public InvitedPersonResponse checkInvite(@Valid @RequestBody InviteTokenRequest body) {
+        return inviteService.check(body.token());
+    }
+
+    /** Chooses a password with the link from an invitation. The person then signs in with it. */
+    @PostMapping("/invite/accept")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void acceptInvite(@Valid @RequestBody AcceptInviteRequest body) {
+        userService.acceptInvite(body.token(), body.password());
     }
 
     /** Changes the signed-in person's own password. This session goes on, their others end. */

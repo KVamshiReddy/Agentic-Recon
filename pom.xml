@@ -56,6 +56,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
+		<!-- Invitation emails. Off unless MAIL_HOST is set (application.yml). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
 		<!-- Health checks and metrics, on their own port (management.server.port). -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -138,6 +143,13 @@
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- A small mail server inside the tests, for the invitation emails. -->
+		<dependency>
+			<groupId>com.icegreen</groupId>
+			<artifactId>greenmail</artifactId>
+			<version>2.1.19</version>
 			<scope>test</scope>
 		</dependency>
 		<!-- A throwaway Kafka broker in Docker, for the Kafka ingestion tests only. -->

@@ -55,17 +55,32 @@ public class CompanyService {
                 .build());
         profileService.createDefault(company.getId(), company.getCode(), company.getName(), actor);
         AppUser admin = userService.createUser(company.getId(), request.adminUsername(), request.adminDisplayName(),
-                request.adminPassword(), Role.ADMIN, false);
+                request.adminEmail(), request.adminPassword(), Role.ADMIN, false);
         auditService.record(company.getId(), AuditService.ENTITY_COMPANY, code, "CREATED", actor,
                 "company " + company.getName() + " with admin " + admin.getUsername());
         log.info("Company {} created by {} with admin {}", code, actor, admin.getUsername());
         return company;
     }
 
+    @Transactional(readOnly = true)
+    public Company get(String code) {
+        return companyRepository.findByCode(code.strip().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new NotFoundException("No company " + code));
+    }
+
+    /** One of the company's admins. The platform admin doesn't deal with its other people. */
+    @Transactional(readOnly = true)
+    public AppUser getAdmin(Company company, String username) {
+        AppUser user = userService.get(company.getId(), username);
+        if (user.getRole() != Role.ADMIN) {
+            throw new NotFoundException("No admin " + username);
+        }
+        return user;
+    }
+
     @Transactional
     public Company rename(String code, String name, String actor) {
-        Company company = companyRepository.findByCode(code.strip().toUpperCase(Locale.ROOT))
-                .orElseThrow(() -> new NotFoundException("No company " + code));
+        Company company = get(code);
         String newName = name.strip();
         if (!company.getName().equals(newName)) {
             auditService.record(company.getId(), AuditService.ENTITY_COMPANY, company.getCode(), "RENAMED", actor,
