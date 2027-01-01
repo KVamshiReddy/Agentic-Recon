@@ -44,6 +44,8 @@ test('an admin connects Slack, and sees why the AI is off', async ({ page }) => 
 test('someone who forgot their password asks for a link', async ({ page }) => {
   await page.goto('/login')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
+  // Both pages have a Username box: wait for the new page, or a slow browser fills in the old one.
+  await expect(page.getByRole('heading', { name: 'Forgot your password?' })).toBeVisible()
   await page.getByLabel('Username').fill('whoever')
   await page.getByRole('button', { name: 'Send me a link' }).click()
   await expect(page.getByText(/a link to choose a new password is on its way/)).toBeVisible()
