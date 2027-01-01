@@ -13,6 +13,7 @@ import {
   type Break,
   type BreakCategory,
   type BreakStatus,
+  type Invite,
   type ProposedFix,
   type Paged,
   type Trade,
@@ -423,6 +424,50 @@ export function useChangePassword() {
   )
 }
 
+export function useChangeEmail() {
+  return useWrite(
+    (v: { email: string; currentPassword: string }) => unwrapEmpty(api.PUT('/api/auth/email', { body: v })),
+    { success: () => 'Email saved' },
+  )
+}
+
+/** The company's Slack channel and AI switch. Only fetched for admins. */
+export function useConnections(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'connections'],
+    queryFn: () => unwrap(api.GET('/api/admin/connections')),
+    enabled,
+  })
+}
+
+export function useSwitchAi() {
+  return useWrite(
+    (v: { enabled: boolean }) => unwrap(api.PUT('/api/admin/connections/ai', { body: v })),
+    { success: (c) => (c.aiAllowed ? 'AI assistance is on for your company' : 'AI assistance is off for your company') },
+  )
+}
+
+export function useConnectSlack() {
+  return useWrite(
+    (v: { webhookUrl: string }) => unwrap(api.PUT('/api/admin/connections/slack', { body: v })),
+    { success: () => 'Slack is connected. Look for a hello in the channel.' },
+  )
+}
+
+export function useTestSlack() {
+  return useWrite(
+    (_: undefined) => unwrap(api.POST('/api/admin/connections/slack/test')),
+    { success: () => 'Test sent. Look in the channel.' },
+  )
+}
+
+export function useDisconnectSlack() {
+  return useWrite(
+    (_: undefined) => unwrap(api.DELETE('/api/admin/connections/slack')),
+    { success: () => 'Slack is disconnected' },
+  )
+}
+
 /** People of the admin's company. Only fetched for admins. */
 export function useUsers(enabled: boolean) {
   return useQuery({
@@ -432,11 +477,44 @@ export function useUsers(enabled: boolean) {
   })
 }
 
+/** Adds a person and emails them a link to choose their password. */
 export function useCreateUser() {
   return useWrite(
-    (v: { username: string; displayName: string; password: string; role: Role }) =>
+    (v: { username: string; displayName: string; email: string; role: Role }) =>
       unwrap(api.POST('/api/admin/users', { body: v })),
-    { success: (u) => `Added ${u.username}` },
+    { success: (u) => (u.invite?.emailed ? `Added ${u.username} and emailed ${u.invite.email}` : `Added ${u.username}`) },
+  )
+}
+
+/** Nothing when the email did not go out: the page then shows the link to pass on. */
+function linkSent(invite: Invite): string | null {
+  return invite.emailed ? `Link sent to ${invite.email}` : null
+}
+
+export function useInviteUser() {
+  return useWrite(
+    (v: { username: string; email: string }) =>
+      unwrap(
+        api.POST('/api/admin/users/{username}/invite', {
+          params: { path: { username: v.username } },
+          body: { email: v.email },
+        }),
+      ),
+    { success: linkSent },
+  )
+}
+
+/** The platform admin sends a company's admin a new link. */
+export function useInviteCompanyAdmin() {
+  return useWrite(
+    (v: { code: string; username: string; email: string }) =>
+      unwrap(
+        api.POST('/api/admin/companies/{code}/admins/{username}/invite', {
+          params: { path: { code: v.code, username: v.username } },
+          body: { email: v.email },
+        }),
+      ),
+    { success: linkSent },
   )
 }
 
@@ -499,9 +577,9 @@ export function useCompanies(enabled: boolean) {
 
 export function useCreateCompany() {
   return useWrite(
-    (v: { code: string; name: string; adminUsername: string; adminDisplayName: string; adminPassword: string }) =>
+    (v: { code: string; name: string; adminUsername: string; adminDisplayName: string; adminEmail: string }) =>
       unwrap(api.POST('/api/admin/companies', { body: v })),
-    { success: (c) => `Created ${c.name} (${c.code})` },
+    { success: (c) => (c.invite?.emailed ? `Created ${c.name} and emailed ${c.invite.email}` : `Created ${c.name}`) },
   )
 }
 

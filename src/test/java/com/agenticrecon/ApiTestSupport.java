@@ -83,7 +83,7 @@ public abstract class ApiTestSupport {
             return;
         }
         companyService.create(new CreateCompanyRequest(code, code + " Inc.", adminUsername,
-                adminUsername + " (admin)", PASSWORD), "test");
+                adminUsername + " (admin)", null, PASSWORD), "test");
     }
 
     /** Adds a person to a company the first time they are asked for. */
@@ -92,7 +92,7 @@ public abstract class ApiTestSupport {
         try {
             userService.get(companyId, username);
         } catch (RuntimeException notThereYet) {
-            userService.create(companyId, new CreateUserRequest(username, username, PASSWORD, role), "test");
+            userService.create(companyId, new CreateUserRequest(username, username, null, PASSWORD, role), "test");
         }
     }
 

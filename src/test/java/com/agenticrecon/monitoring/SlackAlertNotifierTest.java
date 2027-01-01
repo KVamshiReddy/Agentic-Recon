@@ -1,12 +1,12 @@
 package com.agenticrecon.monitoring;
 
+import com.agenticrecon.connections.ConnectionsService;
+import com.agenticrecon.connections.SlackClient;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -16,15 +16,18 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-/** What is posted to Slack and when, against a small local server standing in for Slack. */
+/** What is posted to Slack, against a small local server standing in for Slack. */
 class SlackAlertNotifierTest {
 
     private static final String SECRET = "secret-part";
 
     private final List<String> received = new ArrayList<>();
+    private final ConnectionsService connections = mock(ConnectionsService.class);
     private HttpServer slack;
-    private String webhook;
+    private SlackClient client;
     private int answer = 200;
 
     @BeforeEach
@@ -32,11 +35,16 @@ class SlackAlertNotifierTest {
         slack = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         slack.createContext("/", exchange -> {
             received.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if (answer == 302) {
+                exchange.getResponseHeaders().add("Location", "/elsewhere");
+            }
             exchange.sendResponseHeaders(answer, -1);
             exchange.close();
         });
         slack.start();
-        webhook = "http://localhost:" + slack.getAddress().getPort() + "/services/" + SECRET;
+        String base = "http://localhost:" + slack.getAddress().getPort();
+        client = new SlackClient(base);
+        when(connections.slackWebhook("ACME")).thenReturn(base + "/services/" + SECRET);
     }
 
     @AfterEach
@@ -46,7 +54,7 @@ class SlackAlertNotifierTest {
 
     @Test
     void postsTheAlertWithALinkToTheApp() {
-        new SlackAlertNotifier(webhook, "ACME", "https://recon.example.com/").send(alert("ACME"));
+        new SlackAlertNotifier(client, connections, "https://recon.example.com/").send(alert());
 
         assertThat(received).hasSize(1);
         String text = JsonPath.read(received.get(0), "$.text");
@@ -57,68 +65,38 @@ class SlackAlertNotifierTest {
 
     @Test
     void leavesTheLinkOutWithoutAPublicAddress() {
-        new SlackAlertNotifier(webhook, "ACME", "").send(alert("ACME"));
+        new SlackAlertNotifier(client, connections, "").send(alert());
 
         String text = JsonPath.read(received.get(0), "$.text");
         assertThat(text).endsWith("down");
     }
 
     @Test
-    void postsOnlyTheChosenCompany() {
-        new SlackAlertNotifier(webhook, "ACME", "").send(alert("OTHER"));
-
-        assertThat(received).isEmpty();
-    }
-
-    @Test
-    void anAlertWaitsUntilACompanyIsChosen() {
-        SlackAlertNotifier notifier = new SlackAlertNotifier(webhook, "", "");
-
-        // Failing keeps the alert unsent, so it is tried again once the setting is there.
-        assertThatThrownBy(() -> notifier.send(alert("ACME"))).hasMessageContaining("SLACK_COMPANY");
-        assertThat(received).isEmpty();
-    }
-
-    @Test
-    void failsWithoutShowingTheWebhookWhenSlackRefuses() {
-        answer = 500;
-        SlackAlertNotifier notifier = new SlackAlertNotifier(webhook, "ACME", "");
-
-        assertThatThrownBy(() -> notifier.send(alert("ACME")))
-                .hasMessageContaining("500")
-                .hasMessageNotContaining(SECRET)
-                .hasNoCause();
+    void failsWithoutShowingTheWebhookWhenSlackRefusesOrSendsUsElsewhere() {
+        SlackAlertNotifier notifier = new SlackAlertNotifier(client, connections, "");
+        for (int refusal : new int[]{500, 302}) {
+            answer = refusal;
+            assertThatThrownBy(() -> notifier.send(alert()))
+                    .hasMessageContaining(String.valueOf(refusal))
+                    .hasMessageNotContaining(SECRET)
+                    .hasNoCause();
+        }
+        assertThat(received).hasSize(2);
     }
 
     @Test
     void failsWithoutShowingTheWebhookWhenSlackIsDown() {
         slack.stop(0);
-        SlackAlertNotifier notifier = new SlackAlertNotifier(webhook, "ACME", "");
+        SlackAlertNotifier notifier = new SlackAlertNotifier(client, connections, "");
 
-        assertThatThrownBy(() -> notifier.send(alert("ACME")))
+        assertThatThrownBy(() -> notifier.send(alert()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageNotContaining(SECRET)
                 .hasNoCause();
     }
 
-    /** With the real application.yml, so the setting's name and place are checked too. */
-    @Test
-    void isOnOnlyWhenTheWebhookIsSet() {
-        ApplicationContextRunner app = new ApplicationContextRunner()
-                .withInitializer(new ConfigDataApplicationContextInitializer())
-                .withUserConfiguration(SlackAlertNotifier.class);
-
-        app.withPropertyValues("SLACK_WEBHOOK_URL=")
-                .run(context -> assertThat(context).doesNotHaveBean(AlertNotifier.class));
-        app.withPropertyValues("SLACK_WEBHOOK_URL=" + webhook, "SLACK_COMPANY=ACME")
-                .run(context -> {
-                    context.getBean(AlertNotifier.class).send(alert("ACME"));
-                    assertThat(received).hasSize(1);
-                });
-    }
-
-    private static OperationsAlert alert(String company) {
-        return new OperationsAlert(OperationsAlert.Kind.RUN_FAILED, company, "A <b> & c",
+    private static OperationsAlert alert() {
+        return new OperationsAlert(OperationsAlert.Kind.RUN_FAILED, "ACME", "A <b> & c",
                 List.of("run RUN-1: down"), "/runs/RUN-1");
     }
 

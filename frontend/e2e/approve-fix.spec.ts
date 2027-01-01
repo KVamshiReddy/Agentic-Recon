@@ -39,8 +39,12 @@ test('a duplicate trade is found, noted, fixed and approved', async ({ page }) =
   await page.getByRole('button', { name: 'Review breaks' }).click()
   await page.getByRole('cell', { name: 'AAPL' }).click()
 
-  // A note leaves the status as it is.
+  // The AI is off here: its button stays visible and says why.
   const panel = page.getByRole('dialog')
+  await expect(panel.getByRole('button', { name: 'Ask the AI' })).toBeDisabled()
+  await expect(panel.getByText('AI isn\'t set up on this server.')).toBeVisible()
+
+  // A note leaves the status as it is.
   await panel.getByRole('button', { name: 'Add a note' }).click()
   await panel.getByRole('textbox').fill('Looks booked twice')
   await panel.getByRole('button', { name: 'Save note' }).click()

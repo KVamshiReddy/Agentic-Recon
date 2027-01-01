@@ -24,28 +24,37 @@ public class AdminController {
 
     private final UserService userService;
     private final ApiKeyService apiKeyService;
+    private final InviteService inviteService;
 
     @GetMapping("/users")
     public List<UserResponse> users(@AuthenticationPrincipal SignedInUser admin) {
         List<UserResponse> result = new ArrayList<>();
         for (AppUser user : userService.list(admin.companyId())) {
-            result.add(UserResponse.from(user));
+            result.add(UserResponse.from(user, userService.statusOf(user)));
         }
         return result;
     }
 
+    /** With an email, the person gets a link to choose their password. */
     @PostMapping("/users")
     @ResponseStatus(HttpStatus.CREATED)
-    public UserResponse createUser(@AuthenticationPrincipal SignedInUser admin,
+    public CreatedUserResponse createUser(@AuthenticationPrincipal SignedInUser admin,
                                    @Valid @RequestBody CreateUserRequest request) {
-        return UserResponse.from(userService.create(admin.companyId(), request, admin.actor()));
+        AppUser user = userService.create(admin.companyId(), request, admin.actor());
+        InviteResponse invite = null;
+        if (!user.isJoined()) {
+            invite = inviteService.invite(admin.companyId(), user.getUsername(), user.getEmail(), admin.actor());
+            user = userService.get(admin.companyId(), user.getUsername());
+        }
+        return new CreatedUserResponse(user.getUsername(), user.getDisplayName(), userService.statusOf(user), invite);
     }
 
     /** Changes name, role, or whether the person can sign in. */
     @PutMapping("/users/{username}")
     public UserResponse updateUser(@AuthenticationPrincipal SignedInUser admin, @PathVariable String username,
                                    @Valid @RequestBody UpdateUserRequest request) {
-        return UserResponse.from(userService.update(admin.companyId(), username, request, admin));
+        AppUser user = userService.update(admin.companyId(), username, request, admin);
+        return UserResponse.from(user, userService.statusOf(user));
     }
 
     @PostMapping("/users/{username}/password")
@@ -53,6 +62,13 @@ public class AdminController {
     public void setPassword(@AuthenticationPrincipal SignedInUser admin, @PathVariable String username,
                             @Valid @RequestBody SetPasswordRequest request) {
         userService.setPassword(admin.companyId(), username, request.password(), admin.actor());
+    }
+
+    /** Sends a new link to choose a password. The last one stops working. */
+    @PostMapping("/users/{username}/invite")
+    public InviteResponse invite(@AuthenticationPrincipal SignedInUser admin, @PathVariable String username,
+                                 @Valid @RequestBody InviteRequest request) {
+        return inviteService.invite(admin.companyId(), username, request.email(), admin.actor());
     }
 
     @GetMapping("/api-keys")

@@ -97,6 +97,9 @@ export function LoginPage() {
             >
               Sign in
             </Button>
+            <Link to="/forgot" className="inline-block text-sm font-medium text-accent-text hover:underline">
+              Forgot password?
+            </Link>
           </form>
         )}
       </div>
@@ -106,7 +109,7 @@ export function LoginPage() {
 }
 
 /** The dark half of the page: the two sides, drifting apart and lining up again. */
-function Artwork() {
+export function Artwork() {
   return (
     <aside className="relative flex flex-col justify-between gap-6 overflow-hidden bg-[#2a090f] p-5 text-white sm:p-8 lg:p-12">
       <Link to="/" className="group w-fit" aria-label="Agentic Recon: home page">

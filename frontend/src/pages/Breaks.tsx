@@ -64,14 +64,18 @@ export function BreaksPage() {
       <PageHeader
         title="Breaks"
         actions={
-          settings.data?.aiEnabled &&
+          settings.data &&
           !allDates &&
           tradeDate && (
             <Button
               icon={<Sparkles className="size-4" aria-hidden />}
               busy={triageDate.isPending}
+              disabled={!settings.data.aiEnabled}
               onClick={() => triageDate.mutate({ tradeDate })}
-              title="The AI looks into this date's open tolerance, critical and missing breaks it hasn't seen yet, a few at a time, and writes a note on each"
+              title={
+                settings.data.aiProblem ??
+                "The AI looks into this date's open tolerance, critical and missing breaks it hasn't seen yet, a few at a time, and writes a note on each"
+              }
             >
               {triageDate.isPending ? 'AI is triaging…' : 'Triage this date with AI'}
             </Button>

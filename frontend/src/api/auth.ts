@@ -26,6 +26,8 @@ export interface AuthUser {
    * may create companies. ADMIN may do everything OPERATOR may.
    */
   roles: string[]
+  /** Where links to choose a password go, or null. */
+  email?: string | null
   /** True for a program using an API key rather than a person. */
   apiKey?: boolean
 }

@@ -216,15 +216,34 @@ been tested in Docker yet.
 
 ### Step 8, optional: Slack alerts
 
-Add these to `.env` and run `docker compose up -d`:
+Each company's admin connects their own channel in the app, under
+**Connections**. The server needs a key to store those addresses encrypted:
 
-```text
-SLACK_WEBHOOK_URL=the incoming webhook's address; keep it secret
-SLACK_COMPANY=DEFAULT
+```bash
+echo "SECRETS_KEY=$(openssl rand -base64 32)" >> .env
+docker compose up -d
 ```
 
-`SLACK_COMPANY` is the code of the one company whose alerts are posted. Until it
-is set, alerts wait. Each alert links to the app at your domain.
+Keep a copy of the key away from the database backups. Without it the saved
+addresses can't be read, and each company has to enter its own again.
+
+### Step 9, optional: invitation emails
+
+New people, and those who forgot their password, get an email with a link to
+choose one. Any SMTP server
+with STARTTLS works, for example Amazon SES. Add its details to `.env` and run
+`docker compose up -d`:
+
+```text
+MAIL_HOST=the SMTP server
+MAIL_USERNAME=the SMTP user
+MAIL_PASSWORD=the SMTP password; keep it secret
+MAIL_FROM=an address the provider lets you send from
+```
+
+Use port 587 (the default): EC2 blocks port 25. A new SES account can only send
+to addresses you have verified, until AWS lifts that limit at your request.
+Without these settings the app shows each link to the admin to pass on.
 
 ## 5. Look after it
 
@@ -315,7 +334,7 @@ see [`frontend/AUTH.md`](../frontend/AUTH.md).
   down, and people sharing one office address share the limit. Locking an
   account after repeated failures isn't built.
 - API key guesses aren't limited.
-- Alerts go to the log, and to Slack for one company (`SLACK_WEBHOOK_URL`, `SLACK_COMPANY`).
+- Alerts go to the log, and to the Slack channel a company connected. Nobody is told when a company has none.
 - One server, one copy of the app: if it is down, the app is down.
 
 ### Before real customers

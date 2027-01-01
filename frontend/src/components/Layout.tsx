@@ -9,6 +9,7 @@ import {
   Compass,
   House,
   KeyRound,
+  Plug,
   LogOut,
   GitCompareArrows,
   LayoutDashboard,
@@ -34,6 +35,8 @@ interface NavItem {
   label: string
   icon: typeof LayoutDashboard
   hint: string
+  /** Shown only to admins. */
+  adminOnly?: boolean
   /** Shown only to the platform admin. */
   platformAdminOnly?: boolean
 }
@@ -55,6 +58,7 @@ const MORE_NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/profile', label: 'Profile', icon: SlidersHorizontal, hint: 'Precision, rounding and thresholds' },
       { to: '/account', label: 'Account & access', icon: KeyRound, hint: 'Your password, people and API keys' },
+      { to: '/connections', label: 'Connections', icon: Plug, hint: 'Slack alerts and AI assistance', adminOnly: true },
       { to: '/companies', label: 'Companies', icon: Building2, hint: 'Companies on this platform', platformAdminOnly: true },
     ],
   },
@@ -67,15 +71,15 @@ const MORE_NAV: { title: string; items: NavItem[] }[] = [
   },
 ]
 
-/** The "More" menu this person sees: the Companies page only for the platform admin. */
-function visibleMoreGroups(platformAdmin: boolean): { title: string; items: NavItem[] }[] {
+/** The "More" menu this person sees: some pages are only for admins. */
+function visibleMoreGroups(admin: boolean, platformAdmin: boolean): { title: string; items: NavItem[] }[] {
   const groups: { title: string; items: NavItem[] }[] = []
   for (const group of MORE_NAV) {
     const items: NavItem[] = []
     for (const item of group.items) {
-      if (!item.platformAdminOnly || platformAdmin) {
-        items.push(item)
-      }
+      if (item.adminOnly && !admin) continue
+      if (item.platformAdminOnly && !platformAdmin) continue
+      items.push(item)
     }
     groups.push({ title: group.title, items })
   }
@@ -159,8 +163,8 @@ function MainBar() {
 
 /** A small drop-down for the setup and learning pages. */
 function MoreMenu() {
-  const { isPlatformAdmin } = useAuth()
-  const groups = visibleMoreGroups(isPlatformAdmin)
+  const { isAdmin, isPlatformAdmin } = useAuth()
+  const groups = visibleMoreGroups(isAdmin, isPlatformAdmin)
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
