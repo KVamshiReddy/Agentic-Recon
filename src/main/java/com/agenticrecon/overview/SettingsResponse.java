@@ -1,5 +1,7 @@
 package com.agenticrecon.overview;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
@@ -16,7 +18,8 @@ import java.util.List;
  * @param ledgerScale        decimal places our ledger keeps
  * @param settlementScale    decimal places the counterparty settles at
  * @param settlementRounding how the counterparty rounds down to settlementScale
- * @param aiEnabled          the AI features (column suggestions, break triage) are switched on
+ * @param aiEnabled          this company can use the AI features (column suggestions, break triage)
+ * @param aiProblem          why it can't, or null
  * @param apiDocsEnabled     the Swagger pages are served, so the UI may link to them
  */
 public record SettingsResponse(
@@ -31,6 +34,7 @@ public record SettingsResponse(
         int settlementScale,
         RoundingMode settlementRounding,
         boolean aiEnabled,
+        @Schema(nullable = true) String aiProblem,
         boolean apiDocsEnabled
 ) {
 }

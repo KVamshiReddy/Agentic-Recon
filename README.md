@@ -187,11 +187,11 @@ The log then shows `AI column suggestions are on`, `AI break triage is on` and `
 Docker Desktop must be running. The tests start their own throwaway PostgreSQL and Kafka in Docker and never touch your database or broker.
 
 ```powershell
-.\mvnw.cmd test                                      # 204 backend + 46 frontend tests
+.\mvnw.cmd test                                      # 211 backend + 46 frontend tests
 .\mvnw.cmd test "-Dskip.npm" "-Dskip.installnodenpm" # backend only, faster
 ```
 
-Two more tests click through the app in a real browser (Chrome): one adds a duplicate trade, loads a settlement file, reconciles and approves the fix; the other invites a new company's admin, who chooses a password and signs in. They start the built app themselves, on an in-memory database and port 18090:
+Four more tests click through the app in a real browser (Chrome): adding a duplicate trade, loading a settlement file, reconciling and approving the fix; inviting a new company's admin, who chooses a password and signs in; connecting Slack (a stand-in); and asking for a forgotten password. They start the built app themselves, on an in-memory database and port 18090:
 
 ```powershell
 .\mvnw.cmd package
@@ -218,7 +218,7 @@ Drop and recreate the `agentic_recon` database. For the Docker database: `docker
 | What you see | Why, and what to do |
 |---|---|
 | `Port 8080 was already in use` | Another copy of the app is running, often one started from an IDE. Stop it first. |
-| The settlement preview says *AI suggestions are switched off*, or there is no *Ask the AI* button | The running copy was started without `AI_CHAT_MODEL=bedrock-converse`. Check the startup log for `AI column suggestions are on`; in an IDE, set it in the run configuration. |
+| *Ask the AI* is greyed out, or the settlement preview says *AI suggestions are switched off* | The app says why next to the button. Either an admin switched AI off under **Connections**, or the running copy was started without `AI_CHAT_MODEL=bedrock-converse`. Check the startup log for `AI column suggestions are on`; in an IDE, set it in the run configuration. |
 | *The AI could not be reached* | AWS credentials missing, or the model isn't available to your account in that region: run the `aws bedrock get-foundation-model-availability` check in [AI](#ai-spring-ai--amazon-bedrock). |
 | `password authentication failed for user "agentic_recon"` | `DB_PASSWORD` doesn't match the password from step 3, or isn't set in this terminal. |
 | In Docker: `dependency failed to start`, for `db` | Usually `DB_PASSWORD` isn't set: see `docker compose logs db`. |
@@ -334,7 +334,8 @@ The UI in `frontend/` is bundled into the jar by the Maven build, so the app ser
 | **Trades** | Simulate fills, browse the ledger with each fill's side, add a trade by hand (one that is missing, or the right version of a wrong one), and cancel a fill booked by mistake |
 | **Sign in** (`/login`) | Username and password. Every page but Home needs a sign-in, and shows only your company's data |
 | **Profile** | Edit the reconciliation profile (decimal places, rounding rule, thresholds, auto-resolve), with presets for common setups, a live preview of one order, and the change history. Admins save; everyone can preview |
-| **Account & access** | Change your password. Admins also manage the company's people (invite by email, role, disable, reset password) and API keys for agents |
+| **Connections** | Admins only: connect the company's own Slack channel, send a test, and switch AI assistance on or off. The platform admin also sees which server settings are missing |
+| **Account & access** | Change your password and email. Admins also manage the company's people (invite by email, role, disable, reset password) and API keys for agents |
 | **Companies** | Platform admin only: add a company and invite its first admin by email, see whether its admins have joined, send them a new link, rename companies |
 
 Every working page has a collapsible "How this page works" box, and terms like *break*, *T+1* or *settlement* explain themselves on hover. The trade date in the top bar applies to every screen. The top bar also shows who is signed in; that username is what the audit trail records.
@@ -434,7 +435,10 @@ POST /api/admin/users/{username}/password  ·  POST /api/admin/users/{username}/
 GET  /api/admin/api-keys  ·  POST /api/admin/api-keys  ·  POST /api/admin/api-keys/{id}/revoke   ADMIN
 GET  /api/admin/companies  ·  POST /api/admin/companies  ·  PUT /api/admin/companies/{code}  platform admin
 POST /api/admin/companies/{code}/admins/{username}/invite                      platform admin
-POST /api/auth/invite/check  ·  POST /api/auth/invite/accept                   no sign-in, a link
+POST /api/auth/invite/check  ·  POST /api/auth/invite/accept  ·  POST /api/auth/forgot   no sign-in
+PUT  /api/auth/email
+GET  /api/admin/connections  ·  PUT /api/admin/connections/ai  ·  PUT, DELETE /api/admin/connections/slack
+POST /api/admin/connections/slack/test                                         ADMIN
 ```
 
 ### Settlement file format
@@ -659,7 +663,7 @@ Health checks and metrics come from Spring Boot Actuator on a **port of their ow
 
 Alerts are written to the log as warnings, starting `ALERT RUN_FAILED [ACME]`, `ALERT SERIOUS_BREAKS [ACME]` or `ALERT BREAKS_AGEING [ACME]`. Each alert goes to every `AlertNotifier` bean (`monitoring/AlertNotifier.java`), so e-mail would be one more class. What was reported is kept in the database, so a restart repeats nothing, and an alert that couldn't be delivered is tried again at the next check. `MONITORING_CHECKS=false` stops the check; the counters still count.
 
-**Slack:** set `SLACK_WEBHOOK_URL` (a Slack incoming webhook; keep it secret) and `SLACK_COMPANY`, and that company's alerts are also posted to the channel. While Slack is down, the alert is tried again at each check and repeated in the log.
+**Slack:** each company's admin pastes the address of a Slack incoming webhook under **Connections**, and that company's alerts are also posted there. The app posts a hello first, so a wrong address isn't saved. Only `https://hooks.slack.com/services/` addresses are accepted. The address is stored encrypted (AES-256-GCM, with `SECRETS_KEY`, which is not in the database) and never shown again. While Slack is down, the alert is tried again at each check and the page says why.
 
 Prometheus alert rules to start from:
 
@@ -680,8 +684,7 @@ Prometheus alert rules to start from:
 | `MONITORING_CHECKS` | `true` | `false` stops the regular check |
 | `MONITORING_INTERVAL` | `1m` | time between checks |
 | `BREAK_AGEING_DAYS` | `2` | trading days after its trade date before an open break is ageing |
-| `SLACK_WEBHOOK_URL` | | posts alerts to Slack when set |
-| `SLACK_COMPANY` | | code of the one company whose alerts are posted; until it is set, alerts wait and are tried again |
+| `SECRETS_KEY` | | encrypts the Slack addresses in the database: 32 random bytes in Base64 (`.env.example` shows how to make one). Without it, Slack can't be connected. Keep a copy |
 | `APP_URL` | | where people open the app, for the links in Slack messages and invitations |
 | `MAIL_HOST`, `MAIL_PORT` | , `587` | SMTP server for invitations. Until `MAIL_HOST`, `MAIL_FROM` and `APP_URL` are all set, the admin is shown the link to pass on |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | | sign-in for the SMTP server. For Gmail, an app password |
@@ -717,7 +720,7 @@ Left out on purpose. The app does one thing from start to finish; these are what
 - **Accounts and cash:** reconciling per account, and checking amounts as well as shares.
 - **Sign-in hardening:** locking an account after repeated wrong passwords (nginx already limits attempts per address), and sign-in through an external provider. See [`frontend/AUTH.md`](frontend/AUTH.md).
 - **Scale:** a volume test, partitioning `trade_records` by date, and more than one app instance.
-- **Operations:** a Grafana dashboard, alerts by e-mail, and settings per company for the ageing limit and the Slack channel.
+- **Operations:** a Grafana dashboard, alerts by e-mail, and an ageing limit per company.
 
 ---
 
@@ -735,6 +738,8 @@ src/main/java/com/agenticrecon/
 ├── common/          TradingCalendar (T+1), UsMarketHolidays, Decimals, error/ (exceptions, GlobalExceptionHandler)
 ├── config/          ReconciliationProperties (validated), TimeConfig (Clock),
 │                    OpenApiConfig, SpaConfig (serves the UI, deep links), AiConfig (AI on/off: suggestions, triage)
+├── connections/     ConnectionsService (each company's Slack channel and AI switch), SecretBox
+│                    (encrypts secrets), SlackClient, ConnectionsController (/api/admin/connections)
 ├── fix/             FixFinder (which ledger changes would clear a break), FixService (approval,
 │                    rerun), FixController (/api/breaks/.../fixes)
 ├── ingest/          TradeController, TradeSimulator, request/response types
@@ -762,7 +767,7 @@ src/main/resources/
 └── db/migration/    V1__create_schema.sql, V2__precision_profile.sql,
                      V3__companies_users_tenancy.sql, V4__settlement_column_mappings.sql,
                      V5__trade_side_and_cancels.sql, V6__alert_reporting.sql,
-                     V7__serious_break_reporting.sql, V8__invitations.sql
+                     V7__serious_break_reporting.sql, V8__invitations.sql, V9__company_connections.sql
 
 src/test/java/com/agenticrecon/
 ├── breaks/          BreakClassifierTest, BreakStatusTest
@@ -775,6 +780,7 @@ src/test/java/com/agenticrecon/
 ├── ProfileApiTest               precision profiles: validation, history, runs keep their settings
 ├── AuthApiTest                  sign-in, CSRF, roles, API keys, people, companies
 ├── InvitationApiTest            emailed links to choose a password
+├── ConnectionsApiTest           each company's Slack channel and AI switch
 ├── TenantIsolationTest          one company never sees or changes another's data
 ├── RunFailureTest               failed runs are recorded and leave nothing behind
 ├── KafkaIngestTest              fills from Kafka: recorded once, bad ones on the dead-letter topic
@@ -797,7 +803,8 @@ frontend/
 ├── src/state/       who is signed in; selected trade date
 ├── src/components/  layout, sign-in gate, tables, charts, break panel, badges, help boxes
 ├── src/pages/       Home, Tour, Dashboard, Positions, Breaks, Runs, RunDetail, Settlement,
-│                    Trades, Profile, Login, Join, Account, Companies, NotFound
+│                    Trades, Profile, Login, Join, Forgot, Account, Connections,
+│                    Companies, NotFound
 └── src/lib/         decimal, precision, calendar and break-state helpers (with tests)
 
 docs/

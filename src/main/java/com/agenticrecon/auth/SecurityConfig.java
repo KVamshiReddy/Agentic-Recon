@@ -90,7 +90,8 @@ public class SecurityConfig {
 
         http.authorizeHttpRequests(auth -> auth
                 // Signing in, choosing a first password, and the API description for people and agents.
-                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/invite/*").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/forgot",
+                        "/api/auth/invite/*").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/api/auth/**").authenticated()
 

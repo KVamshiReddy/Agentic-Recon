@@ -17,7 +17,7 @@ import com.agenticrecon.reconciliation.RunStatus;
 import com.agenticrecon.settlement.SettlementRecord;
 import com.agenticrecon.settlement.SettlementRecordRepository;
 import com.agenticrecon.settlement.SettlementSource;
-import com.agenticrecon.triage.BreakTriager;
+import com.agenticrecon.triage.BreakTriageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -52,7 +52,7 @@ public class OverviewController {
     private final TradingCalendar calendar;
     private final ReconciliationProperties properties;
     private final ProfileService profileService;
-    private final BreakTriager breakTriager;
+    private final BreakTriageService breakTriageService;
 
     @Value("${springdoc.swagger-ui.enabled:true}")
     private boolean apiDocsEnabled;
@@ -127,6 +127,7 @@ public class OverviewController {
         LocalDate today = calendar.currentTradeDate();
         LocalDate from = LocalDate.of(today.getYear() - CALENDAR_YEARS, 1, 1);
         LocalDate to = LocalDate.of(today.getYear() + CALENDAR_YEARS, 12, 31);
+        String aiProblem = breakTriageService.problem(user.companyId());
         return new SettingsResponse(
                 today,
                 properties.zone().getId(),
@@ -138,7 +139,8 @@ public class OverviewController {
                 profile.getLedgerScale(),
                 profile.getSettlementScale(),
                 profile.getSettlementRounding(),
-                breakTriager.enabled(),
+                aiProblem == null,
+                aiProblem,
                 apiDocsEnabled);
     }
 

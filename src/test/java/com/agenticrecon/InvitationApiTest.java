@@ -177,6 +177,38 @@ class InvitationApiTest extends ApiTestSupport {
     }
 
     @Test
+    void someoneWhoForgotTheirPasswordAsksForALinkThemselves() throws Exception {
+        ensureUser(COMPANY, "fern", Role.OPERATOR);
+        // Without an email on the account nothing is sent, and the answer doesn't say so.
+        forgot("fern").andExpect(status().isNoContent());
+        forgot("nobody-here").andExpect(status().isNoContent());
+
+        mvcAs("fern").perform(put("/api/auth/email").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"fern@acme.example\",\"currentPassword\":\"wrong\"}"))
+                .andExpect(status().isBadRequest());
+        mvcAs("fern").perform(put("/api/auth/email").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"fern@acme.example\",\"currentPassword\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isNoContent());
+        mvcAs("fern").perform(get("/api/auth/me")).andExpect(jsonPath("$.email").value("fern@acme.example"));
+
+        forgot("Fern").andExpect(status().isNoContent());
+        assertThat(MAIL.waitForIncomingEmail(5000, 1)).isTrue();
+        // Asking again at once doesn't fill their inbox.
+        forgot("fern").andExpect(status().isNoContent());
+        assertThat(MAIL.waitForIncomingEmail(1000, 2)).isFalse();
+
+        // Only those who can read the inbox get in; until then the old password works.
+        signIn("fern").andExpect(status().isOk());
+        accept(tokenIn(onlyEmail()), "a-different-password").andExpect(status().isNoContent());
+        signIn("fern").andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions forgot(String username) throws Exception {
+        return anonymous.perform(post("/api/auth/forgot").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"" + username + "\"}"));
+    }
+
+    @Test
     void aPersonNeedsAnEmailOrAPassword() throws Exception {
         mvc.perform(post("/api/admin/users").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"nobody\",\"displayName\":\"Nobody\",\"role\":\"OPERATOR\"}"))

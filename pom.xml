@@ -99,7 +99,7 @@
 			<version>2.8.16</version>
 		</dependency>
 
-		<!-- AI help with settlement files: Claude on Amazon Bedrock, through the
+		<!-- AI help with settlement files: a model on Amazon Bedrock, through the
 		     Converse API. Off unless AI_CHAT_MODEL=bedrock-converse (application.yml). -->
 		<dependency>
 			<groupId>org.springframework.ai</groupId>

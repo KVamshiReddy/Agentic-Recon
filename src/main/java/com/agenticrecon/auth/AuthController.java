@@ -21,6 +21,7 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -39,11 +40,20 @@ public class AuthController {
     private final UserService userService;
     private final AppUserDetailsService userDetailsService;
     private final InviteService inviteService;
+    private final ForgotPasswordService forgotPasswordService;
 
     /** Who is signed in: a person, or a program using an API key. 401 when nobody is. */
     @GetMapping("/me")
     public AuthUserResponse me(@AuthenticationPrincipal SignedInUser user) {
-        return AuthUserResponse.from(user);
+        return describe(user);
+    }
+
+    private AuthUserResponse describe(SignedInUser user) {
+        String email = null;
+        if (!user.isApiKey()) {
+            email = userService.get(user.companyId(), user.getUsername()).getEmail();
+        }
+        return AuthUserResponse.from(user, email);
     }
 
     /** Checks the password and starts a session (an HttpOnly cookie). 401 for a wrong username or password. */
@@ -77,7 +87,7 @@ public class AuthController {
 
         SignedInUser user = (SignedInUser) authentication.getPrincipal();
         log.info("{} signed in (company {})", user.getUsername(), user.companyCode());
-        return AuthUserResponse.from(user);
+        return describe(user);
     }
 
     /** Ends the session. */
@@ -102,6 +112,23 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void acceptInvite(@Valid @RequestBody AcceptInviteRequest body) {
         userService.acceptInvite(body.token(), body.password());
+    }
+
+    /** Emails a link to choose a new password. The answer is the same whether or not the account exists. */
+    @PostMapping("/forgot")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest body) {
+        forgotPasswordService.request(body.username());
+    }
+
+    /** Changes where the signed-in person's links go. */
+    @PutMapping("/email")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeEmail(@AuthenticationPrincipal SignedInUser user, @Valid @RequestBody ChangeEmailRequest body) {
+        if (user.isApiKey()) {
+            throw new UnauthorizedException("An API key has no email");
+        }
+        userService.changeOwnEmail(user, body.email(), body.currentPassword());
     }
 
     /** Changes the signed-in person's own password. This session goes on, their others end. */

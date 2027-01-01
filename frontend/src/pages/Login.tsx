@@ -97,6 +97,9 @@ export function LoginPage() {
             >
               Sign in
             </Button>
+            <Link to="/forgot" className="inline-block text-sm font-medium text-accent-text hover:underline">
+              Forgot password?
+            </Link>
           </form>
         )}
       </div>

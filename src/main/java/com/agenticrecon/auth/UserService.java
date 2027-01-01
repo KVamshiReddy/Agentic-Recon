@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -32,6 +33,12 @@ public class UserService {
 
     /** How long the link in an invitation works. */
     public static final int INVITE_DAYS = 3;
+
+    /** How long the link works that someone asked for on the sign-in page. */
+    public static final int RESET_MINUTES = 60;
+
+    /** Asking again sooner than this sends nothing, so nobody can flood an inbox. */
+    private static final int RESET_PAUSE_MINUTES = 5;
 
     /** Lower-case letters, digits, dot, dash and underscore; 3 to 100 characters. */
     private static final Pattern USERNAME = Pattern.compile("[a-z0-9._-]{3,100}");
@@ -177,12 +184,55 @@ public class UserService {
         if (!user.isEnabled()) {
             throw new ConflictException(user.getUsername() + " is disabled. Enable the account first.");
         }
-        String token = newSecret();
         user.setEmail(email.strip());
-        user.setInviteHash(ApiKeyService.hash(token));
-        user.setInviteExpiresAt(calendar.now().plusDays(INVITE_DAYS));
+        String token = newLink(user, calendar.now().plusDays(INVITE_DAYS));
         auditService.record(companyId, AuditService.ENTITY_USER, user.getUsername(), "INVITED", actor,
                 "link to choose a password, for " + user.getEmail());
+        return token;
+    }
+
+    /**
+     * A link for someone who forgot their password, or null when there is nobody
+     * to send it to: no such account, disabled, no email, or asked a moment ago.
+     */
+    @Transactional
+    public String startReset(String username) {
+        Optional<AppUser> found = userRepository.findByUsername(normalize(username));
+        if (found.isEmpty() || !found.get().isEnabled() || found.get().getEmail() == null) {
+            return null;
+        }
+        AppUser user = found.get();
+        LocalDateTime now = calendar.now();
+        if (user.getResetAskedAt() != null
+                && user.getResetAskedAt().plusMinutes(RESET_PAUSE_MINUTES).isAfter(now)) {
+            return null;
+        }
+        user.setResetAskedAt(now);
+        String token = newLink(user, now.plusMinutes(RESET_MINUTES));
+        auditService.record(user.getCompanyId(), AuditService.ENTITY_USER, user.getUsername(), "PASSWORD_LINK",
+                AuditService.SYSTEM_ACTOR, "asked for on the sign-in page");
+        return token;
+    }
+
+    /** A person changes where their links go. Needs their password, because whoever gets a link gets in. */
+    @Transactional
+    public void changeOwnEmail(SignedInUser me, String email, String currentPassword) {
+        AppUser user = get(me.companyId(), me.getUsername());
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new BadRequestException("The current password is wrong");
+        }
+        user.setEmail(email.strip());
+        // A link already sent to the old address must not work any more.
+        user.setInviteHash(null);
+        user.setInviteExpiresAt(null);
+        auditService.record(me.companyId(), AuditService.ENTITY_USER, user.getUsername(), "EMAIL_CHANGED",
+                me.actor(), "changed their own email");
+    }
+
+    private String newLink(AppUser user, LocalDateTime expiresAt) {
+        String token = newSecret();
+        user.setInviteHash(ApiKeyService.hash(token));
+        user.setInviteExpiresAt(expiresAt);
         return token;
     }
 

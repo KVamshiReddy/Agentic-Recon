@@ -17,6 +17,15 @@
         "required" : [ "password", "token" ],
         "type" : "object"
       },
+      "AiSwitchRequest" : {
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "enabled" ],
+        "type" : "object"
+      },
       "ApiKeyResponse" : {
         "properties" : {
           "active" : {
@@ -88,6 +97,10 @@
           "displayName" : {
             "type" : "string"
           },
+          "email" : {
+            "nullable" : true,
+            "type" : "string"
+          },
           "roles" : {
             "items" : {
               "type" : "string"
@@ -98,7 +111,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "apiKey", "company", "displayName", "roles", "username" ],
+        "required" : [ "apiKey", "company", "displayName", "email", "roles", "username" ],
         "type" : "object"
       },
       "AutoResolutionResult" : {
@@ -193,6 +206,23 @@
         "required" : [ "category", "count" ],
         "type" : "object"
       },
+      "ChangeEmailRequest" : {
+        "properties" : {
+          "currentPassword" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "email" : {
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "currentPassword", "email" ],
+        "type" : "object"
+      },
       "ChangePasswordRequest" : {
         "properties" : {
           "currentPassword" : {
@@ -277,6 +307,43 @@
           }
         },
         "required" : [ "admins", "code", "createdAt", "name" ],
+        "type" : "object"
+      },
+      "ConnectionsResponse" : {
+        "properties" : {
+          "aiAllowed" : {
+            "type" : "boolean"
+          },
+          "aiOnServer" : {
+            "type" : "boolean"
+          },
+          "server" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/ServerSetup"
+            } ],
+            "nullable" : true
+          },
+          "slackAvailable" : {
+            "type" : "boolean"
+          },
+          "slackConnected" : {
+            "type" : "boolean"
+          },
+          "slackProblem" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "slackSetAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "slackSetBy" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "required" : [ "aiAllowed", "aiOnServer", "server", "slackAvailable", "slackConnected", "slackProblem", "slackSetAt", "slackSetBy" ],
         "type" : "object"
       },
       "CreateApiKeyRequest" : {
@@ -468,6 +535,17 @@
           }
         },
         "required" : [ "cleared", "fix", "reconciled", "symbol" ],
+        "type" : "object"
+      },
+      "ForgotPasswordRequest" : {
+        "properties" : {
+          "username" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "username" ],
         "type" : "object"
       },
       "InviteRequest" : {
@@ -899,6 +977,30 @@
         "required" : [ "autoResolved", "breaksDetected", "completedAt", "criticalBreaks", "criticalThreshold", "durationMs", "failureReason", "ledgerScale", "missingBreaks", "profileCode", "roundingBreaks", "roundingThreshold", "runId", "settlementDate", "settlementScale", "startedAt", "status", "superseded", "symbolsCompared", "toleranceBreaks", "tradeDate" ],
         "type" : "object"
       },
+      "ServerSetup" : {
+        "properties" : {
+          "missingForAi" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "missingForEmail" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "missingForSlack" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "missingForAi", "missingForEmail", "missingForSlack" ],
+        "type" : "object"
+      },
       "SetPasswordRequest" : {
         "properties" : {
           "password" : {
@@ -914,6 +1016,10 @@
         "properties" : {
           "aiEnabled" : {
             "type" : "boolean"
+          },
+          "aiProblem" : {
+            "nullable" : true,
+            "type" : "string"
           },
           "apiDocsEnabled" : {
             "type" : "boolean"
@@ -961,7 +1067,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "aiEnabled", "apiDocsEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementHolidays", "settlementRounding", "settlementScale", "zone" ],
+        "required" : [ "aiEnabled", "aiProblem", "apiDocsEnabled", "autoResolveEnabled", "criticalThreshold", "currentTradeDate", "holidays", "ledgerScale", "roundingThreshold", "settlementHolidays", "settlementRounding", "settlementScale", "zone" ],
         "type" : "object"
       },
       "Settlement" : {
@@ -1121,6 +1227,16 @@
           }
         },
         "required" : [ "duplicates", "recorded", "requested", "tradeDate" ],
+        "type" : "object"
+      },
+      "SlackWebhookRequest" : {
+        "properties" : {
+          "webhookUrl" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "webhookUrl" ],
         "type" : "object"
       },
       "TradeCancelRequest" : {
@@ -1624,6 +1740,114 @@
         "tags" : [ "company-controller" ]
       }
     },
+    "/api/admin/connections" : {
+      "get" : {
+        "operationId" : "get_3",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connections-controller" ]
+      }
+    },
+    "/api/admin/connections/ai" : {
+      "put" : {
+        "operationId" : "switchAi",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AiSwitchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connections-controller" ]
+      }
+    },
+    "/api/admin/connections/slack" : {
+      "delete" : {
+        "operationId" : "disconnectSlack",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connections-controller" ]
+      },
+      "put" : {
+        "operationId" : "connectSlack",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SlackWebhookRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connections-controller" ]
+      }
+    },
+    "/api/admin/connections/slack/test" : {
+      "post" : {
+        "operationId" : "testSlack",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connections-controller" ]
+      }
+    },
     "/api/admin/users" : {
       "get" : {
         "operationId" : "users",
@@ -1770,6 +1994,48 @@
           }
         },
         "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/auth/email" : {
+      "put" : {
+        "operationId" : "changeEmail",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeEmailRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/forgot" : {
+      "post" : {
+        "operationId" : "forgotPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
       }
     },
     "/api/auth/invite/accept" : {

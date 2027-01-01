@@ -1,87 +1,54 @@
 package com.agenticrecon.monitoring;
 
-import lombok.extern.slf4j.Slf4j;
+import com.agenticrecon.connections.ConnectionsService;
+import com.agenticrecon.connections.SlackClient;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
-import java.util.Map;
-
-/**
- * Posts one company's alerts to a Slack channel. On when SLACK_WEBHOOK_URL is
- * set. Only one company, because a channel must not show another company's data.
- */
+/** Posts each company's alerts to the Slack channel it connected, if it has one. */
 @Component
-@ConditionalOnExpression("!'${app.slack.webhook-url:}'.isBlank()")
-@Slf4j
 public class SlackAlertNotifier implements AlertNotifier {
 
-    private final RestClient restClient;
-    private final String webhook;
-    private final String company;
+    private final SlackClient slackClient;
+    private final ConnectionsService connectionsService;
     private final String publicUrl;
 
-    public SlackAlertNotifier(@Value("${app.slack.webhook-url}") String webhook,
-                              @Value("${app.slack.company:}") String company,
+    public SlackAlertNotifier(SlackClient slackClient, ConnectionsService connectionsService,
                               @Value("${app.public-url:}") String publicUrl) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(3000);
-        factory.setReadTimeout(5000);
-        this.restClient = RestClient.builder().requestFactory(factory).build();
-        this.webhook = webhook.trim();
-        this.company = company.trim();
+        this.slackClient = slackClient;
+        this.connectionsService = connectionsService;
         this.publicUrl = publicUrl.trim().replaceAll("/+$", "");
-        if (this.company.isEmpty()) {
-            log.warn("SLACK_WEBHOOK_URL is set but SLACK_COMPANY is not, so alerts wait until it is");
-        }
     }
 
     @Override
     public void send(OperationsAlert alert) {
-        if (company.isEmpty()) {
-            // Not delivered, so the alert is kept and tried again at the next check.
-            throw new IllegalStateException("SLACK_COMPANY is not set");
-        }
-        if (!company.equalsIgnoreCase(alert.companyCode())) {
-            return;
-        }
         try {
-            restClient.post()
-                    .uri(webhook)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("text", textOf(alert)))
-                    .retrieve()
-                    .toBodilessEntity();
-        } catch (RestClientResponseException e) {
-            throw new IllegalStateException("Slack answered " + e.getStatusCode());
-        } catch (RestClientException e) {
-            // Spring's message can contain the secret URL, so it isn't passed on.
-            throw new IllegalStateException("Slack could not be reached");
+            String webhook = connectionsService.slackWebhook(alert.companyCode());
+            if (webhook == null) {
+                return;
+            }
+            slackClient.post(webhook, textOf(alert));
+        } catch (IllegalStateException e) {
+            // Shown to the company's admin. Thrown on, so the alert is kept and tried again.
+            connectionsService.recordSlackResult(alert.companyCode(), e.getMessage());
+            throw e;
         }
+        connectionsService.recordSlackResult(alert.companyCode(), null);
     }
 
     private String textOf(OperationsAlert alert) {
         StringBuilder text = new StringBuilder();
         // First line: *KIND* [COMPANY] summary  (*...* means bold in Slack)
-        text.append("*").append(alert.kind()).append("* [").append(escape(alert.companyCode())).append("] ")
-                .append(escape(alert.summary()));
+        text.append("*").append(alert.kind()).append("* [").append(SlackClient.escape(alert.companyCode()))
+                .append("] ").append(SlackClient.escape(alert.summary()));
         // Add each detail as a bullet point on a new line
         for (String line : alert.details()) {
-            text.append("\n• ").append(escape(line));
+            text.append("\n• ").append(SlackClient.escape(line));
         }
         if (alert.page() != null && !publicUrl.isEmpty()) {
             text.append("\n<").append(publicUrl).append(alert.page()).append("|Open in Agentic Recon>");
         }
         return text.toString();
-    }
-
-    private static String escape(String value) {
-        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
 }

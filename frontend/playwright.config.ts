@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 /**
  * A real browser against the real app: the built jar on an in-memory database,
- * on ports of its own, with Slack and the AI off. Build the jar first:
+ * on ports of its own, with a stand-in for Slack and the AI off. Build the jar first:
  *   mvnw package, then npm run e2e
  */
 const PORT = 18090
@@ -30,7 +30,10 @@ export default defineConfig({
       ADMIN_USERNAME: 'admin',
       ADMIN_PASSWORD: 'browser-test-password',
       AI_CHAT_MODEL: 'none',
-      SLACK_WEBHOOK_URL: '',
+      // Not a real key: only for this throwaway database.
+      SECRETS_KEY: `${'A'.repeat(43)}=`,
+      // e2e/connections.spec.ts stands in for Slack here.
+      APP_SLACK_BASEURL: 'http://127.0.0.1:18092',
       KAFKA_ENABLED: 'false',
     },
   },

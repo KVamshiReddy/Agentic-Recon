@@ -137,11 +137,13 @@ app:
   mail:
     # The sender of invitations. Your mail provider must allow this address.
     from: ${MAIL_FROM:}
-  # Alerts to Slack. Off until SLACK_WEBHOOK_URL is set. One company only (its
-  # code), because a channel must not show another company's data.
+  # Encrypts the secrets companies give the app (their Slack address) in the
+  # database: 32 random bytes in Base64. Without it, Slack can't be connected.
+  # Keep a copy somewhere safe; with another key, the saved secrets can't be read.
+  secrets-key: ${SECRETS_KEY:}
+  # Each company's admin connects its own channel in the app. Only the tests change this.
   slack:
-    webhook-url: ${SLACK_WEBHOOK_URL:}
-    company: ${SLACK_COMPANY:}
+    base-url: https://hooks.slack.com
   # Regular check over every company: reports failed runs, serious breaks and ageing breaks
   # (to the log, and to any other AlertNotifier) and keeps the recon.breaks.*
   # gauges current. See monitoring/OperationsMonitor.

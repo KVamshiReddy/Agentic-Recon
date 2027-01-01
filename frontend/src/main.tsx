@@ -22,6 +22,8 @@ import { AccountPage } from './pages/Account'
 import { CompaniesPage } from './pages/Companies'
 import { LoginPage } from './pages/Login'
 import { JoinPage } from './pages/Join'
+import { ForgotPage } from './pages/Forgot'
+import { ConnectionsPage } from './pages/Connections'
 import { NotFoundPage } from './pages/NotFound'
 import './index.css'
 
@@ -66,6 +68,7 @@ createRoot(document.getElementById('root')!).render(
             <Routes>
               <Route path="login" element={<LoginPage />} />
               <Route path="join" element={<JoinPage />} />
+              <Route path="forgot" element={<ForgotPage />} />
               <Route index element={<HomePage />} />
               <Route element={<AuthGate><Layout /></AuthGate>}>
                 <Route path="dashboard" element={<DashboardPage />} />
@@ -78,6 +81,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="trades" element={<TradesPage />} />
                 <Route path="profile" element={<ProfilePage />} />
                 <Route path="account" element={<AccountPage />} />
+                <Route path="connections" element={<ConnectionsPage />} />
                 <Route path="companies" element={<CompaniesPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>

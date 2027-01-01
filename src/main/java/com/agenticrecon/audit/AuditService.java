@@ -27,6 +27,8 @@ public class AuditService {
     public static final String ENTITY_USER = "USER";
     public static final String ENTITY_API_KEY = "API_KEY";
     public static final String ENTITY_COMPANY = "COMPANY";
+    /** A company's Slack channel or AI switch. */
+    public static final String ENTITY_CONNECTION = "CONNECTION";
     public static final String ENTITY_COLUMN_MAPPING = "COLUMN_MAPPING";
     /** A ledger fill, by its fill id. */
     public static final String ENTITY_TRADE = "TRADE";

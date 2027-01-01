@@ -2,6 +2,7 @@ package com.agenticrecon.settlement;
 
 import com.agenticrecon.audit.AuditService;
 import com.agenticrecon.common.TradingCalendar;
+import com.agenticrecon.connections.ConnectionsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +15,7 @@ import java.util.Optional;
  * <ol>
  *   <li>SAVED: someone confirmed one for a file with the same header</li>
  *   <li>KNOWN_NAMES: the column names are recognised ({@link KnownColumns})</li>
- *   <li>AI: the {@link ColumnSuggester} suggests one (only when it is switched on)</li>
+ *   <li>AI: the {@link ColumnSuggester} suggests one (only when the server has AI and the company allows it)</li>
  *   <li>NONE: a person chooses the columns</li>
  * </ol>
  *
@@ -34,6 +35,7 @@ public class ColumnMappingService {
 
     private final SavedColumnMappingRepository repository;
     private final ColumnSuggester suggester;
+    private final ConnectionsService connectionsService;
     private final AuditService auditService;
     private final TradingCalendar calendar;
 
@@ -53,7 +55,7 @@ public class ColumnMappingService {
     /** Everything, the AI last. Used for the preview, where a person checks the result. */
     public Found suggest(Long companyId, CsvTable table) {
         Found found = withoutAi(companyId, table);
-        if (found.mapping() != null) {
+        if (found.mapping() != null || !connectionsService.aiAllowed(companyId)) {
             return found;
         }
         ColumnSuggester.Suggestion suggestion = suggester.suggest(table);

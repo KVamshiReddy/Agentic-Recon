@@ -424,6 +424,50 @@ export function useChangePassword() {
   )
 }
 
+export function useChangeEmail() {
+  return useWrite(
+    (v: { email: string; currentPassword: string }) => unwrapEmpty(api.PUT('/api/auth/email', { body: v })),
+    { success: () => 'Email saved' },
+  )
+}
+
+/** The company's Slack channel and AI switch. Only fetched for admins. */
+export function useConnections(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'connections'],
+    queryFn: () => unwrap(api.GET('/api/admin/connections')),
+    enabled,
+  })
+}
+
+export function useSwitchAi() {
+  return useWrite(
+    (v: { enabled: boolean }) => unwrap(api.PUT('/api/admin/connections/ai', { body: v })),
+    { success: (c) => (c.aiAllowed ? 'AI assistance is on for your company' : 'AI assistance is off for your company') },
+  )
+}
+
+export function useConnectSlack() {
+  return useWrite(
+    (v: { webhookUrl: string }) => unwrap(api.PUT('/api/admin/connections/slack', { body: v })),
+    { success: () => 'Slack is connected. Look for a hello in the channel.' },
+  )
+}
+
+export function useTestSlack() {
+  return useWrite(
+    (_: undefined) => unwrap(api.POST('/api/admin/connections/slack/test')),
+    { success: () => 'Test sent. Look in the channel.' },
+  )
+}
+
+export function useDisconnectSlack() {
+  return useWrite(
+    (_: undefined) => unwrap(api.DELETE('/api/admin/connections/slack')),
+    { success: () => 'Slack is disconnected' },
+  )
+}
+
 /** People of the admin's company. Only fetched for admins. */
 export function useUsers(enabled: boolean) {
   return useQuery({

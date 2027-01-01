@@ -2,7 +2,7 @@ package com.agenticrecon.monitoring;
 
 /**
  * Where alerts go. Every bean implementing this receives every alert, so a
- * Slack or e-mail notifier is one more class next to {@link LoggingAlertNotifier}.
+ * new kind of notifier is one more class next to {@link LoggingAlertNotifier}.
  *
  * Called on the monitor's thread, so keep it quick: use short timeouts.
  *

@@ -31,6 +31,14 @@ new company's first admin. The person gets a link to choose their own password
 - **Send link** also helps someone who forgot their password. Their old password
   works until they choose the new one. The audit trail records every link.
 
+## Forgotten passwords and email
+
+**Forgot password?** on the sign-in page emails the person a link that works for
+an hour. The answer is always the same, so it doesn't show which usernames
+exist, and asking again within 5 minutes sends nothing. It needs an email on the
+account: everyone can set their own under **Account & access**, with their
+password.
+
 ## First start
 
 When the database has no users, the app creates the platform admin in the
@@ -44,6 +52,8 @@ When the database has no users, the app creates the platform admin in the
 
 | | |
 |---|---|
+| `POST /api/auth/forgot` | `{"username"}` → always `204` |
+| `PUT /api/auth/email` | `{"email","currentPassword"}` → `204` |
 | `GET /api/auth/me` | `200` who is signed in, `401` nobody |
 | `POST /api/auth/login` | `{"username","password"}` → `200` user and a session cookie (`HttpOnly`, `SameSite=Lax`); `401` wrong password or disabled account |
 | `POST /api/auth/logout` | `204`, ends the session |
@@ -53,7 +63,7 @@ When the database has no users, the app creates the platform admin in the
 | `POST /api/auth/invite/check`, `POST /api/auth/invite/accept` | who a link is for; choose a password with it. No sign-in needed |
 | `POST /api/admin/users/{username}/invite`, `POST /api/admin/companies/{code}/admins/{username}/invite` | send a new link |
 
-The user object: `{"username", "displayName", "company": {"code", "name"}, "roles": ["ADMIN", "PLATFORM_ADMIN"?], "apiKey": false}`.
+The user object: `{"username", "displayName", "company": {"code", "name"}, "roles": ["ADMIN", "PLATFORM_ADMIN"?], "email": null, "apiKey": false}`.
 
 ## Browser rules
 

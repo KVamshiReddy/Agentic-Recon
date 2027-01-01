@@ -22,7 +22,7 @@ public class InviteService {
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new IllegalStateException("No company " + companyId));
 
-        String problem = mailer.send(user, company.getName(), token);
+        String problem = mailer.sendInvite(user, company.getName(), token);
         if (problem == null) {
             return new InviteResponse(user.getUsername(), user.getEmail(), true, null, null);
         }

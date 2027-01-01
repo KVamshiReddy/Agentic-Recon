@@ -153,8 +153,9 @@ function LikelyCause({ brk }: { brk: Break }) {
   const triage = useTriageBreak()
   const finding = latestFinding(audit.data ?? [])
   const canAsk = settings.data?.aiEnabled === true && isOpen(brk.status)
+  const aiProblem = settings.data?.aiProblem
 
-  if (!finding && !canAsk) return null
+  if (!finding && (!settings.data || !isOpen(brk.status))) return null
   const ask = () => triage.mutate({ breakId: brk.breakId })
 
   if (triage.isPending) {
@@ -171,11 +172,11 @@ function LikelyCause({ brk }: { brk: Break }) {
         <div className="min-w-0 flex-1 basis-64">
           <h3 className="font-semibold">What happened here?</h3>
           <p className="mt-1 text-sm text-ink-2">
-            The AI can look for the likely cause. It gets this symbol’s figures and fills (Amazon Bedrock), never client
-            ids or names.
+            {aiProblem ??
+              'The AI can look for the likely cause. It gets this symbol’s figures and fills (Amazon Bedrock), never client ids or names.'}
           </p>
         </div>
-        <Button icon={<Sparkles className="size-4" aria-hidden />} onClick={ask}>
+        <Button icon={<Sparkles className="size-4" aria-hidden />} disabled={!canAsk} onClick={ask}>
           Ask the AI
         </Button>
       </section>

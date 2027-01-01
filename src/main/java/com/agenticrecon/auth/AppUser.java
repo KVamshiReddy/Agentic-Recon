@@ -74,6 +74,10 @@ public class AppUser {
     @Column(name = "invite_expires_at")
     private LocalDateTime inviteExpiresAt;
 
+    /** When a link was last asked for on the sign-in page. */
+    @Column(name = "reset_asked_at")
+    private LocalDateTime resetAskedAt;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 

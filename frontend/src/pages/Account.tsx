@@ -3,6 +3,7 @@ import { Copy, KeyRound, Save, ShieldOff, UserPlus } from 'lucide-react'
 import type { ApiKeyInfo, Invite, Role, UserAccount } from '../api/client'
 import {
   useApiKeys,
+  useChangeEmail,
   useChangePassword,
   useCreateApiKey,
   useCreateUser,
@@ -92,7 +93,10 @@ function YourAccount() {
           </dd>
           <dt className="text-ink-2">Access</dt>
           <dd>{user.roles.join(', ')}</dd>
+          <dt className="text-ink-2">Email</dt>
+          <dd className="min-w-0 break-words">{user.email ?? <span className="text-ink-2">None. Add one, or “Forgot password?” can’t reach you.</span>}</dd>
         </dl>
+        <ChangeEmail email={user.email} />
       </Card>
       <Card title="Change your password" subtitle={`At least ${MIN_PASSWORD} characters. A few unrelated words work well.`}>
         <form
@@ -124,6 +128,56 @@ function YourAccount() {
         </form>
       </Card>
     </div>
+  )
+}
+
+/** Needs the password, because whoever gets the links can choose a new one. */
+function ChangeEmail({ email: current }: { email: string | null | undefined }) {
+  const change = useChangeEmail()
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+
+  if (!open) {
+    return (
+      <Button size="sm" className="mt-4" onClick={() => setOpen(true)}>
+        {current ? 'Change email' : 'Add email'}
+      </Button>
+    )
+  }
+  return (
+    <form
+      className="mt-4 space-y-3 border-t border-line pt-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        change.mutate(
+          { email: email.trim(), currentPassword: password },
+          {
+            onSuccess: () => {
+              setEmail('')
+              setPassword('')
+              setOpen(false)
+            },
+          },
+        )
+      }}
+    >
+      <Field label="New email">
+        <Input autoFocus type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      <Field label="Your password" hint="To make sure it’s you.">
+        <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Field>
+      {change.error && <ErrorBox error={change.error} />}
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" busy={change.isPending} disabled={!email.trim() || !password}>
+          Save email
+        </Button>
+        <Button variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   )
 }
 

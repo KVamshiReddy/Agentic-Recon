@@ -10,6 +10,7 @@ import com.agenticrecon.breaks.BreakStatus;
 import com.agenticrecon.common.error.ApiException;
 import com.agenticrecon.common.error.ConflictException;
 import com.agenticrecon.common.error.ServiceUnavailableException;
+import com.agenticrecon.connections.ConnectionsService;
 import com.agenticrecon.monitoring.ReconMetrics;
 import com.agenticrecon.profile.ProfileService;
 import com.agenticrecon.profile.ReconciliationProfile;
@@ -62,12 +63,14 @@ public class BreakTriageService {
     private final BreakRepository breakRepository;
     private final AuditService auditService;
     private final ProfileService profileService;
+    private final ConnectionsService connectionsService;
     private final int maxBreaksPerRequest;
     private final int automaticBreaksPerRun;
     private final ReconMetrics metrics;
 
     public BreakTriageService(BreakTriager triager, BreakService breakService, BreakRepository breakRepository,
-                              AuditService auditService, ProfileService profileService, ReconMetrics metrics,
+                              AuditService auditService, ProfileService profileService,
+                              ConnectionsService connectionsService, ReconMetrics metrics,
                               @Value("${app.triage.max-breaks-per-request}") int maxBreaksPerRequest,
                               @Value("${app.triage.automatic-breaks-per-run}") int automaticBreaksPerRun) {
         this.triager = triager;
@@ -75,18 +78,26 @@ public class BreakTriageService {
         this.breakRepository = breakRepository;
         this.auditService = auditService;
         this.profileService = profileService;
+        this.connectionsService = connectionsService;
         this.maxBreaksPerRequest = maxBreaksPerRequest;
         this.automaticBreaksPerRun = automaticBreaksPerRun;
         this.metrics = metrics;
     }
 
-    public boolean enabled() {
-        return triager.enabled();
+    /** Why this company can't use the AI, or null when it can. */
+    public String problem(Long companyId) {
+        if (!triager.enabled()) {
+            return "AI isn't set up on this server.";
+        }
+        if (!connectionsService.aiAllowed(companyId)) {
+            return "AI is switched off for your company. An admin can switch it on under Connections.";
+        }
+        return null;
     }
 
     /** Triages one open break, whatever its kind. */
     public TriageResponse triage(Long companyId, String breakId, String requestedBy) {
-        requireEnabled();
+        requireEnabled(companyId);
         Break b = breakService.get(companyId, breakId);
         if (!b.getStatus().isOpen()) {
             throw new ConflictException("Break " + breakId + " is " + b.getStatus()
@@ -127,7 +138,7 @@ public class BreakTriageService {
      * call stopped. One break at a time: the AI is asked once per break.
      */
     public TriageDateResponse triageDate(Long companyId, LocalDate tradeDate, String requestedBy) {
-        requireEnabled();
+        requireEnabled(companyId);
         List<Break> open = breakRepository.findByCompanyIdAndTradeDateAndStatusInOrderByIdAsc(
                 companyId, tradeDate, BreakStatus.OPEN);
 
@@ -174,7 +185,7 @@ public class BreakTriageService {
      * @param breaks the run's new serious breaks, most important first
      */
     public void triageAutomatically(List<Break> breaks) {
-        if (!triager.enabled()) {
+        if (breaks.isEmpty() || problem(breaks.get(0).getCompanyId()) != null) {
             return;
         }
         int limit = Math.min(automaticBreaksPerRun, breaks.size());
@@ -225,10 +236,14 @@ public class BreakTriageService {
         return false;
     }
 
-    private void requireEnabled() {
+    private void requireEnabled(Long companyId) {
         if (!triager.enabled()) {
             throw new ServiceUnavailableException(
                     "AI triage is switched off (set AI_CHAT_MODEL=bedrock-converse to turn it on)");
+        }
+        String problem = problem(companyId);
+        if (problem != null) {
+            throw new ConflictException(problem);
         }
     }
 
